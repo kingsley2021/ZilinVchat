@@ -1,0 +1,8 @@
+# 4.1.0-phase2 — OEM media compatibility candidate (74)
+
+Phase 1 log confirms fingerprint, main-process routing, navigation styling, Me pre-draw hiding, WXID dialog and copy. Visual/device confirmation beyond logs remains separate.
+CN vs OEM: 18 complete DEX entries compared by SHA-256, 12 identical and 6 different (classes.dex, classes3.dex, classes5.dex, classes8.dex, classes11.dex, classes13.dex). resources.arsc identical; manifest, compressed strings and several native libraries differ. The OEM file available in this comparison was truncated after 202382858 bytes; 7081 complete local ZIP entries compared, 16 differences. Full APK equivalence is not established. Do not rely on partial archive for fingerprint validation.
+
+Phase 2 opens ORIGINAL_IMAGE, GALLERY_LIMIT, VOICE_SPEED, VIDEO_SPEED in addition to Phase 1 UI. Candidate playback mapping reuses CN class/method names, and OEM follows the same signature validation and CN video initialization preflight as CN. CHAT_LIST and all business features remain gated off. Existing CN/Play routes and statistics unchanged. JDK registry/media gate and read-all candidate tests passed with registered fingerprint only; no Android build/device test. Full sample fingerprint check can be run on a complete APK: `python tools/compat_check.py oem-phase2 <OEM APK>`.
+
+Test original checkbox, selecting and sending >9 images, voice speed and restore, video 1.5x/2x/1x cycling including first opening/reopening. Enable settings before force-stopping WeChat. Capture `adb logcat -d -v time -s ZilinVchat:I`. Confirm `phase=2`, `CN4_CONFIG`, `VOICE_DEFAULT_SPEED`, `VIDEO_DEFAULT_SPEED`; verify the actual UI and sending results, not just installation logs. Not a public final release.

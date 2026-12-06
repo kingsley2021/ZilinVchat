@@ -28,12 +28,19 @@ def apks(source,dest):
 def main():
     p=argparse.ArgumentParser(description=__doc__); s=p.add_subparsers(dest='mode',required=True)
     s.add_parser('fingerprint').add_argument('sample')
-    t=s.add_parser('test'); t.add_argument('old'); t.add_argument('new'); t.add_argument('cn',nargs='?'); s.add_parser('cn-phase5a').add_argument('sample'); a=p.parse_args()
+    t=s.add_parser('test'); t.add_argument('old'); t.add_argument('new'); t.add_argument('cn',nargs='?'); s.add_parser('cn-phase5a').add_argument('sample'); o=s.add_parser('oem-test'); o.add_argument('--apk'); o.add_argument('--dex-archive'); a=p.parse_args()
     with tempfile.TemporaryDirectory(prefix='zilin-compat-') as tmp:
         w=Path(tmp); c=w/'classes'; c.mkdir()
-        subprocess.run([jdk('javac'),'--release','17','-encoding','UTF-8','-d',str(c)]+[str(SRC/(n+'.java')) for n in CORE]+[str(ROOT/'tools'/(n+'.java')) for n in TESTS+['BuildFingerprintCli','ReadAllDbCandidatesSelfTest']],check=True)
+        subprocess.run([jdk('javac'),'--release','17','-encoding','UTF-8','-d',str(c)]+[str(SRC/(n+'.java')) for n in CORE]+[str(ROOT/'tools'/(n+'.java')) for n in TESTS+['BuildFingerprintCli','ReadAllDbCandidatesSelfTest','OemPhase4SelfTest']],check=True)
         def run(name,*args): subprocess.run([jdk('java'),'-Xmx2g','-cp',str(c),PKG+'.'+name,*map(str,args)],check=True)
         if a.mode=='fingerprint': run('BuildFingerprintCli',*apks(a.sample,w/'sample'))
+        elif a.mode=='oem-test':
+            sample=apks(a.apk,w/'oem') if a.apk else []
+            if sample:
+                run('OemPhase4SelfTest','--verify-fingerprint',*sample)
+            else:
+                run('OemPhase4SelfTest',*([Path(a.dex_archive).resolve(strict=True)] if a.dex_archive else []))
+            run('ReadAllDbCandidatesSelfTest')
         elif a.mode=='cn-phase5a':
             sample=apks(a.sample,w/'cn'); run('BuildFingerprintCli',*sample); run('CnPhase5aSelfTest',*sample); run('ReadAllDbCandidatesSelfTest')
         else:

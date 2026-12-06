@@ -14,7 +14,7 @@ final class PriorityChatCompatibility {
     private static final PriorityChatCompatibility CN=new PriorityChatCompatibility(3220,0x7f0a1117,"R","q","iu5.l2","zp0.j1","Fj","com.tencent.mm.storage.z3","com.tencent.mm.storage.k4","w41.e2");
     String usernameGetter() { return versionCode==3220 ? "a1" : "Z0"; }
     static PriorityChatCompatibility forAdapter(WeChatCompatibility.Adapter a) {
-        return a==WeChatCompatibility.Adapter.PLAY_8079 ? OLD : a==WeChatCompatibility.Adapter.PLAY_8080 ? NEW : a==WeChatCompatibility.Adapter.CN_8080 ? CN : null;
+        return a==WeChatCompatibility.Adapter.PLAY_8079 ? OLD : a==WeChatCompatibility.Adapter.PLAY_8080 ? NEW : (a==WeChatCompatibility.Adapter.CN_8080 || a==WeChatCompatibility.Adapter.OEM_8080) ? CN : null;
     }
     static PriorityChatCompatibility forCode(long code) { return code==3183 ? OLD : code==3202 ? NEW : code==3220 ? CN : null; }
 }

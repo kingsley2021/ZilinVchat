@@ -146,10 +146,11 @@ public final class MainActivity extends Activity {
                 String fp = WeChatBuildFingerprint.of(pi.applicationInfo.sourceDir,pi.applicationInfo.splitSourceDirs);
                 WeChatCompatibility.Adapter a = WeChatCompatibility.resolve(fp,pi.versionName,pi.getLongVersionCode());
                 boolean cn = a == WeChatCompatibility.Adapter.CN_8080;
+                boolean oem = a == WeChatCompatibility.Adapter.OEM_8080;
                 known = a != WeChatCompatibility.Adapter.UNKNOWN;
                 title = "微信 " + pi.versionName + " (" + pi.getLongVersionCode() + ")";
-                summary = cn ? "已匹配国内 / 官网版 8.0.80" : known ? "已匹配适配版本" : "尚未适配，增强功能已暂停";
-                details = "本空间" + title + "\n适配器：" + a.name() + "\n" + (cn ? "国内 / 官网版 3220 指纹已匹配；已开放对应的界面、媒体、聊天增强、导出及重要会话功能。实际 Hook 状态以运行日志为准。" : known
+                summary = oem ? "已匹配 OEM 版 8.0.80" : cn ? "已匹配国内 / 官网版 8.0.80" : known ? "已匹配适配版本" : "尚未适配，增强功能已暂停";
+                details = "本空间" + title + "\n适配器：" + a.name() + "\n" + (oem ? "OEM 3220 指纹已匹配；已开放全部增强功能候选适配，实际 Hook 状态以运行日志为准。" : cn ? "国内 / 官网版 3220 指纹已匹配；已开放对应的界面、媒体、聊天增强、导出及重要会话功能。实际 Hook 状态以运行日志为准。" : known
                     ? (a.legacyHooksAllowed ? "已匹配 8.0.79；最终真机回归待完成。" : "已匹配 8.0.80；实际 Hook 状态以运行日志为准。")
                     : "未知构建：增强 Hook 暂停，原有设置保留。") + "\n\n构建指纹：\n" + fp;
             } catch (Throwable t) {

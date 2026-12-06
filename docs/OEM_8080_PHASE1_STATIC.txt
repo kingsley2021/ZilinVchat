@@ -1,0 +1,57 @@
+OEM 8.0.80 3220 static inventory
+APK SHA-256: 024c53bfc192c463d56b66a676d9133f6d5b1cdcd435601d02d4f6632a333152
+Compatibility fingerprint: 5d4402687702f12c7f559187778c738c81f3297e7a8a220da7e96bea60bbc4fd
+Manifest package=com.tencent.mm versionName=8.0.80 versionCode=3220
+Class definitions and method descriptors only; not equivalence or runtime evidence.
+
+CLASS com.tencent.mm.ui.LauncherUI classes15.dex
+CLASS com.tencent.mm.ui.ProfileDispatchTouchEventLayout classes12.dex
+CLASS com.tencent.mm.ui.LauncherUIBottomTabView classes9.dex
+CLASS com.tencent.mm.plugin.profile.ui.ContactInfoUI classes11.dex
+CLASS com.tencent.mm.plugin.gallery.ui.GalleryEntryUI classes10.dex
+CLASS com.tencent.mm.plugin.gallery.ui.AlbumPreviewUI classes10.dex
+CLASS com.tencent.mm.plugin.gallery.ui.ImagePreviewUI classes10.dex
+CLASS cp5.a1 classes11.dex
+  METHOD getView(ILandroid/view/View;Landroid/view/ViewGroup;)Landroid/view/View; code=True
+CLASS cp5.s classes11.dex
+CLASS com.tencent.mm.storage.f9 classes11.dex
+CLASS com.tencent.mm.ui.chatting.gallery.yg classes3.dex
+CLASS com.tencent.mm.ui.chatting.gallery.hh classes3.dex
+CLASS com.tencent.mm.ui.chatting.gallery.u1 classes3.dex
+CLASS com.tencent.mm.ui.chatting.gallery.rh classes3.dex
+CLASS ys4.m classes3.dex
+CLASS com.tencent.mm.storage.m4 classes11.dex
+  METHOD Y(Lcom/tencent/mm/storage/l4;Ljava/lang/String;ZZ)I code=True
+  METHOD b0(Ljava/lang/String;)Z code=True
+CLASS com.tencent.mm.storage.l4 classes11.dex
+CLASS com.tencent.mm.ui.conversation.ConversationListView classes12.dex
+CLASS com.tencent.mm.ui.chatting.component.nn classes11.dex
+  METHOD u0(I)V code=True
+CLASS q71.d1 classes11.dex
+CLASS q71.n1 classes11.dex
+  METHOD N1(Lq71/d1;)Z code=True
+  METHOD P1(Ljava/lang/String;Lq71/d1;)Z code=True
+CLASS q71.e1 classes11.dex
+CLASS q71.m1 classes15.dex
+CLASS bm.y0 classes15.dex
+CLASS pj0.d classes11.dex
+CLASS xj0.x classes18.dex
+CLASS eb6.l classes5.dex
+CLASS ak5.d5 classes7.dex
+CLASS w41.u classes11.dex
+  METHOD c(Ljava/lang/String;JLcom/tencent/mm/modelbase/p0;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V code=True
+CLASS com.tencent.mm.storage.g9 classes15.dex
+  METHOD Zb(Lcom/tencent/mm/storage/f9;)J code=True
+CLASS com.tencent.mm.plugin.messenger.foundation.h2 classes11.dex
+  METHOD Oj()Lcom/tencent/mm/storage/g9; code=True
+CLASS com.tencent.mm.ui.nd classes7.dex
+CLASS com.tencent.mm.ui.SingleChatInfoUI classes11.dex
+CLASS com.tencent.mm.chatroom.ui.ChatroomInfoUI classes11.dex
+CLASS iu5.l2 classes4.dex
+CLASS zp0.j1 classes13.dex
+CLASS com.tencent.mm.storage.z3 classes11.dex
+CLASS com.tencent.mm.storage.k4 classes11.dex
+CLASS w41.e2 classes11.dex
+
+No direct old APK comparison: old sample not mounted in this turn.
+No class or method existence is treated as authorization to enable business hooks.

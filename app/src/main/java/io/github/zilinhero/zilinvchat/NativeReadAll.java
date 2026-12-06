@@ -160,12 +160,12 @@ final class NativeReadAll {
                 }
             }
             if (round == 1) {
-                Log.i(TAG, "READ_ALL_DB_WAIT candidates=" + candidates.size());
+                Log.i(TAG, "READ_ALL_DB_WAIT candidates=" + candidates.size() + " storeReady=" + isReady());
                 toastShort(activity, "正在等待会话数据库就绪…");
             }
             if (round < DB_PREFLIGHT_ROUNDS) Thread.sleep(DB_PREFLIGHT_INTERVAL_MS);
         }
-        Log.w(TAG, "READ_ALL_DB_WAIT_EXHAUSTED");
+        Log.w(TAG, "READ_ALL_DB_WAIT_EXHAUSTED candidates=" + ReadAllAction.candidateSnapshot().size() + " storeReady=" + isReady());
         return null;
     }
 

@@ -146,6 +146,13 @@ public final class ZilinModule extends XposedModule {
                     + " process=" + android.app.Application.getProcessName());
             WeChatCompatibility.Route route = WeChatCompatibility.routeFor(compatAdapter);
             if(diagnostics!=null){diagnostics.fingerprint=fingerprint;diagnostics.adapter=compatAdapter.name();diagnostics.route=route.name();diagnostics.routeState=route==WeChatCompatibility.Route.BLOCKED?"unvalidated_build":"allowed";}
+            if (route == WeChatCompatibility.Route.OEM_3220_VERSIONED) {
+                if (WECHAT.equals(android.app.Application.getProcessName())) {
+                    Log.i(TAG, "COMPAT_HOOK_GATE status=allowed route=OEM_3220_VERSIONED adapter=OEM_8080 process=main release=4.1.0");
+                    installCnVersionedHooks(param.getClassLoader(), compatAdapter);
+                } else Log.i(TAG, "COMPAT_HOOK_GATE status=blocked route=OEM_3220_VERSIONED reason=non_main_process");
+                return;
+            }
             if (route == WeChatCompatibility.Route.CN_3220_VERSIONED) {
                 if (WECHAT.equals(android.app.Application.getProcessName())) {
                     Log.i(TAG, "COMPAT_HOOK_GATE status=allowed route=CN_3220_VERSIONED adapter=CN_8080 process=main");
@@ -421,7 +428,7 @@ public final class ZilinModule extends XposedModule {
     // Independent 3220 route; only explicitly allowlisted feature hooks.
     private boolean cnVersionedInstalled;
     private void installCnVersionedHooks(ClassLoader loader, WeChatCompatibility.Adapter adapter) {
-        if (adapter != WeChatCompatibility.Adapter.CN_8080 || cnVersionedInstalled) return;
+        if ((adapter != WeChatCompatibility.Adapter.CN_8080 && adapter != WeChatCompatibility.Adapter.OEM_8080) || cnVersionedInstalled) return;
         if (remotePreferences == null) try { remotePreferences = getRemotePreferences(HideSettings.REMOTE_GROUP); }
         catch (Throwable t) { diagnosticLog(Log.WARN,TAG,"CN3_GATE status=blocked reason=prefs_unavailable"); return; }
         if (remotePreferences == null) { diagnosticLog(Log.WARN,TAG,"CN3_GATE status=blocked reason=prefs_unavailable"); return; }
@@ -687,7 +694,7 @@ public final class ZilinModule extends XposedModule {
     }
 
     private boolean cnMediaEnabled(WeChatCompatibility.Adapter adapter, WeChatCompatibility.Feature feature) {
-        if (adapter != WeChatCompatibility.Adapter.CN_8080 || !WeChatCompatibility.allowsVersionedUi(adapter,feature)) return false;
+        if ((adapter != WeChatCompatibility.Adapter.CN_8080 && adapter != WeChatCompatibility.Adapter.OEM_8080) || !WeChatCompatibility.allowsVersionedUi(adapter,feature)) return false;
         try {
             switch(feature) {
                 case ORIGINAL_IMAGE: return OriginalImageSettings.enabled(remotePreferences);
@@ -1128,7 +1135,7 @@ public final class ZilinModule extends XposedModule {
             java.lang.reflect.Field m5 = voice5Field(auto5, "m");
             java.lang.reflect.Field g5 = voice5Field(auto5, "g");
             java.lang.reflect.Field send5 = voice5Field(msg5, "field_isSend");
-            if ((adapter == WeChatCompatibility.Adapter.PLAY_8080 || adapter == WeChatCompatibility.Adapter.CN_8080) &&
+            if ((adapter == WeChatCompatibility.Adapter.PLAY_8080 || adapter == WeChatCompatibility.Adapter.CN_8080 || adapter == WeChatCompatibility.Adapter.OEM_8080) &&
                     (start5.getReturnType() != void.class || speed5.getReturnType() != boolean.class
                     || playing5.getReturnType() != boolean.class || id5.getReturnType() != long.class
                     || p5.getType() != float.class || i5.getType() != player5 || m5.getType() != long.class
@@ -1186,7 +1193,7 @@ public final class ZilinModule extends XposedModule {
             java.lang.reflect.Field callbackBar = voice5Field(callback, "e");
             java.lang.reflect.Field galleryAdapter = voice5Field(gallery, "d");
             java.lang.reflect.Field pagePlayer = voice5Field(page, "p");
-            if ((hostAdapter == WeChatCompatibility.Adapter.PLAY_8080 || hostAdapter == WeChatCompatibility.Adapter.CN_8080) &&
+            if ((hostAdapter == WeChatCompatibility.Adapter.PLAY_8080 || hostAdapter == WeChatCompatibility.Adapter.CN_8080 || hostAdapter == WeChatCompatibility.Adapter.OEM_8080) &&
                     (setter.getReturnType() != void.class || apply.getReturnType() != void.class
                     || currentPage.getReturnType() != page || initialized.getReturnType() != boolean.class
                     || playing.getReturnType() != boolean.class || rate.getReturnType() != float.class
@@ -1195,7 +1202,7 @@ public final class ZilinModule extends XposedModule {
                     || galleryAdapter.getType() != adapter)) {
                 diagnosticLog(Log.WARN,TAG, "VIDEO_DEFAULT_SPEED INSTALL signature_mismatch"); return;
             }
-            if (hostAdapter == WeChatCompatibility.Adapter.CN_8080) {
+            if (hostAdapter == WeChatCompatibility.Adapter.CN_8080 || hostAdapter == WeChatCompatibility.Adapter.OEM_8080) {
                 Class<?> galleryUi = Class.forName("com.tencent.mm.ui.chatting.gallery.ImageGalleryUI", false, loader);
                 Class<?> message = Class.forName(mapping.message, false, loader);
                 Method initMethod = galleryUi.getDeclaredMethod(mapping.videoInit,int.class,message,boolean.class);
@@ -1421,6 +1428,9 @@ public final class ZilinModule extends XposedModule {
                     installed++;
                 } catch (Throwable t) { Log.w(TAG,"READ_ALL_NATIVE_CAPTURE_SKIPPED kind="+t.getClass().getSimpleName()); }
             }
+            if (adapter == WeChatCompatibility.Adapter.OEM_8080) {
+                installed += installOemReadAllStoreCapture(loader, owner);
+            }
             Log.i(TAG,"READ_ALL_NATIVE_STORAGE_HOOKS count="+installed+" versionCode="+adapter.versionCode+" class="+mapping.storageClass);
             if (installed==0) return false;
             return true;
@@ -1428,6 +1438,62 @@ public final class ZilinModule extends XposedModule {
             Log.w(TAG,"READ_ALL_NATIVE_STORAGE_UNAVAILABLE "+t.getClass().getSimpleName());
             return false;
         }
+    }
+
+    /**
+     * Exact OEM 3220 cold-start capture. These signatures were checked in the
+     * OEM classes11.dex. Observe only naturally executed host constructors and
+     * cursor queries; never invoke a query or a mark-read method to warm up.
+     */
+    private int installOemReadAllStoreCapture(ClassLoader loader, Class<?> owner) {
+        int installed = 0;
+        try {
+            Class<?> dbOwner = Class.forName("gg5.k0", false, loader);
+            java.lang.reflect.Constructor<?> ctor = owner.getDeclaredConstructor(dbOwner);
+            hook(ctor).intercept(chain -> {
+                Object result = chain.proceed();
+                try { NativeReadAll.captureStorage(chain.getThisObject()); }
+                catch (Throwable ignored) { }
+                return result;
+            });
+            installed++;
+            Log.i(TAG, "READ_ALL_OEM_CAPTURE_HOOK source=constructor");
+        } catch (Throwable t) {
+            Log.w(TAG, "READ_ALL_OEM_CAPTURE_SKIPPED source=constructor type=" + t.getClass().getSimpleName());
+        }
+        String[] names = {"A", "B", "C", "r", "s", "t"};
+        Class<?>[][] signatures = {
+                {int.class, java.util.List.class, String.class, boolean.class},
+                {int.class, java.util.List.class, String.class, boolean.class},
+                {int.class, java.util.List.class, String.class, boolean.class, String.class},
+                {java.util.List.class, int.class, int.class},
+                {int.class, java.util.List.class, String.class, int.class},
+                {java.util.List.class, int.class, java.util.List.class, String.class, boolean.class, String.class}
+        };
+        for (int i = 0; i < names.length; i++) {
+            String name = names[i];
+            try {
+                Method m = owner.getDeclaredMethod(name, signatures[i]);
+                if (m.getReturnType() != android.database.Cursor.class
+                        || java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
+                    Log.w(TAG, "READ_ALL_OEM_CAPTURE_SKIPPED source=" + name + " type=signature");
+                    continue;
+                }
+                hook(m).intercept(chain -> {
+                    Object result = chain.proceed();
+                    if (result instanceof android.database.Cursor) {
+                        try { NativeReadAll.captureStorage(chain.getThisObject()); }
+                        catch (Throwable ignored) { }
+                    }
+                    return result;
+                });
+                installed++;
+                Log.i(TAG, "READ_ALL_OEM_CAPTURE_HOOK source=" + name);
+            } catch (Throwable t) {
+                Log.w(TAG, "READ_ALL_OEM_CAPTURE_SKIPPED source=" + name + " type=" + t.getClass().getSimpleName());
+            }
+        }
+        return installed;
     }
 
     /** Retain the verified original WeChat storage.l4#b0 object for one-tap mark-read. */

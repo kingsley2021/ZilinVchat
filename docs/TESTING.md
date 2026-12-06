@@ -1,3 +1,7 @@
+# v4.1.0 正式版回归
+
+Phase 4 专项 20/20 已由开发者确认通过。正式 APK 签名、安装及四构建回归抽测见 [PUBLIC_RELEASE_CHECKLIST](../PUBLIC_RELEASE_CHECKLIST.md)。
+
 # v4.0.0 RC1 回归
 
 当前清单见 [PUBLIC_RELEASE_CHECKLIST](../PUBLIC_RELEASE_CHECKLIST.md)。以下是历史检查。

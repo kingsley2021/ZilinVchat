@@ -11,7 +11,7 @@ final class AntiRevokeCompatibility {
     static AntiRevokeCompatibility forAdapter(WeChatCompatibility.Adapter adapter) {
         if(adapter==WeChatCompatibility.Adapter.PLAY_8079) return new AntiRevokeCompatibility("l51.u","c","com.tencent.mm.storage.f9","xc","com.tencent.mm.storage.e9");
         if(adapter==WeChatCompatibility.Adapter.PLAY_8080) return new AntiRevokeCompatibility("c61.t","c","com.tencent.mm.storage.g9","Yb","com.tencent.mm.storage.f9");
-        if(adapter==WeChatCompatibility.Adapter.CN_8080) return new AntiRevokeCompatibility("w41.u","c","com.tencent.mm.storage.g9","Zb","com.tencent.mm.storage.f9");
+        if((adapter==WeChatCompatibility.Adapter.CN_8080 || adapter==WeChatCompatibility.Adapter.OEM_8080)) return new AntiRevokeCompatibility("w41.u","c","com.tencent.mm.storage.g9","Zb","com.tencent.mm.storage.f9");
         return null;
     }
     // 3202: the host revoke handler itself obtains its store via this getter.

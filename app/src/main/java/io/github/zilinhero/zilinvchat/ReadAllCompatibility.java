@@ -18,7 +18,7 @@ final class ReadAllCompatibility {
         if (adapter==WeChatCompatibility.Adapter.PLAY_8080) return new ReadAllCompatibility(
                 "com.tencent.mm.storage.m4", "com.tencent.mm.storage.l4",
                 "com.tencent.mm.ui.conversation.recycler.ConversationRecyclerView", true);
-        if (adapter==WeChatCompatibility.Adapter.CN_8080) return new ReadAllCompatibility(
+        if ((adapter==WeChatCompatibility.Adapter.CN_8080 || adapter==WeChatCompatibility.Adapter.OEM_8080)) return new ReadAllCompatibility(
                 "com.tencent.mm.storage.m4", "com.tencent.mm.storage.l4",
                 "com.tencent.mm.ui.conversation.ConversationListView", true);
         return null;

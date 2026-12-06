@@ -13,7 +13,7 @@ final class VoiceCompatibility {
     static VoiceCompatibility forAdapter(WeChatCompatibility.Adapter adapter) {
         if(adapter==WeChatCompatibility.Adapter.PLAY_8079)return OLD;
         if(adapter==WeChatCompatibility.Adapter.PLAY_8080)return NEXT;
-        if(adapter==WeChatCompatibility.Adapter.CN_8080)return CN;
+        if((adapter==WeChatCompatibility.Adapter.CN_8080 || adapter==WeChatCompatibility.Adapter.OEM_8080))return CN;
         return null;
     }
     // All hooks in a host process share the exact same selected build.

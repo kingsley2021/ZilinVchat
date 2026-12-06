@@ -9,16 +9,25 @@
 
 **ZilinVchat** 是由 [zilinhero](https://github.com/zilinhero) 开发的 Android **微信增强模块**，兼容 **Vector / LSPosed**，基于 **libxposed API 102**。本项目为独立第三方作品，与微信及腾讯无官方关联。
 
-> **兼容性说明：** 开发环境为 Pixel 9 Pro / Android 17 / Vector-LSPosed。通过构建指纹识别指定 Google Play 及国内 / 官网微信构建；未知构建停止安装增强 Hook，保留设置。
+> **兼容性说明：** 开发环境为 Pixel 9 Pro / Android 17 / Vector-LSPosed。通过构建指纹识别指定 Google Play、国内 / 官网及 OEM 微信构建；未知构建停止安装增强 Hook，保留设置。
 
 | 微信版本 | versionCode | 当前验证状态 |
 |---|---:|---|
 | Google Play 8.0.79 | 3183 | v4.0.0 RC1 专项回归通过（开发者确认）；保留旧路径，聚合已读持久化修复未移植 |
 | Google Play 8.0.80 | 3202 | v4.0.0 RC1 回归通过（开发者确认）；Android 17 加载、模糊、统计及菜单注入有 RC1 日志 |
 | 国内 / 官网 8.0.80 | 3220 | 官网样本匹配 CN_8080；Pixel 5 / Android 12 上全功能及 v4.0.0 RC1 回归通过（开发者确认） |
+| OEM 样本 8.0.80（OPPO / vivo 用户提供） | 3220 | v4.1.0 Phase 4 全功能真机验收 20/20 通过；独立指纹 `5d4402687702f12c7f559187778c738c81f3297e7a8a220da7e96bea60bbc4fd` | 
 | 其他构建 | — | 保护模式，不安装增强 Hook |
 
 详情：[多版本架构](docs/COMPATIBILITY.md) · [新版本适配指南](docs/ADAPTATION_GUIDE.md)。
+
+## v4.1.0（78）正式版
+
+- 新增 OEM 微信 8.0.80（3220）指定构建适配（OPPO / vivo 用户提供的样本），独立 `OEM_8080` 指纹路由，15 项核心功能全部开放并完成分阶段真机验收。
+- 修复该 OEM 构建冷启动后全部已读偶发预检失败，保留九个会话存储捕获 Hook、微信原生已读调用及安全校验。
+- Phase 4 专项真机验收 20/20 通过；日志确认语音原生发送流程、时长设置、防撤回及提示、单聊导出、全部已读结果。其他场景以开发者验收为依据。
+- 原有三个构建、使用统计及设置保持不变；未知构建继续保护。仅支持表内精确指纹，不代表所有 OPPO / vivo 渠道包均已适配。
+- 正式源码保留已验收业务逻辑，更新发布标识、文档和离线检查入口；正式签名 APK 仍需本地构建及覆盖安装确认。详见 [发布清单](PUBLIC_RELEASE_CHECKLIST.md)。
 
 ## v4.0.0（72）正式版
 
@@ -115,7 +124,7 @@
 
 - Android 10（API 29）及以上设备及可用的 Root / Vector / LSPosed 环境。系统最低版本不等于所有系统均已真机验证。
 - 兼容 **libxposed API 102** 的框架。
-- 目标微信：**Google Play 8.0.79（3183）、8.0.80（3202）及国内 / 官网 8.0.80（3220）指定构建**，验证状态见上表。
+- 目标微信：**Google Play 8.0.79（3183）、8.0.80（3202）及国内 / 官网、OEM 8.0.80（3220）指定构建**，验证状态见上表。
 
 模块应用 ID：`io.github.zilinhero.zilinvchat`  
 Xposed 模块入口：`io.github.zilinhero.zilinvchat.ZilinModule`  
@@ -173,7 +182,7 @@ adb shell am start -n io.github.zilinhero.zilinvchat/.MainActivity
 
 ## 版本与发布 / Release
 
-- **当前项目版本：v4.0.0（versionCode 72）**。
+- **当前项目版本：v4.1.0（versionCode 78）**。
 - **许可证：** MIT，参见 [LICENSE](LICENSE)。
 
 ---
