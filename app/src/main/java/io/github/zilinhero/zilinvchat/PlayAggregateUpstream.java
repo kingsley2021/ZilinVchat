@@ -160,6 +160,11 @@ final class PlayAggregateUpstream {
             throw new IllegalStateException("notification repository unavailable");
         return new ServiceBatch(manager,callback,digest,repository,noticeManager);
     }
+    boolean officialEmpty() throws ReflectiveOperationException {
+        if(!official)return false;
+        Object store=officialStore.invoke(null);
+        return store!=null && Integer.valueOf(0).equals(officialCount.invoke(store));
+    }
     /** Verify actual upstream counters without changing them. */
     boolean verify() {
         try {

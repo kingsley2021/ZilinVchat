@@ -54,6 +54,7 @@ final class VoiceForwardRelay {
 
     static synchronized String armForNative(File f,String recipient) {
         if (recipient==null || recipient.isEmpty()) return "无效的收件人";
+        cancelNative();
         String result=arm(f);
         if (armedSource!=null) { armedTarget=recipient;nativeMode=true; }
         return result;
@@ -189,6 +190,7 @@ final class VoiceForwardRelay {
         }
     }
     private static boolean validSilk(File f) { return silkKind(f) != null; }
+    static boolean isPrefixedSilk(File f){return "silk_prefixed".equals(silkKind(f));}
 
     /**
      * Prior on-device traces confirmed that real WeChat voice files are

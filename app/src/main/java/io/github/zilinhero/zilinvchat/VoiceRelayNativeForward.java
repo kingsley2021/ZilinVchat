@@ -49,6 +49,7 @@ final class VoiceRelayNativeForward {
     private static ClassLoader hostLoader;
     private static WeakReference<Activity> origin = new WeakReference<>(null);
     private static File pendingSource;
+    private static File pendingTemporary;
     private static String pendingRecipient;
     private static int pendingDurationMs;
     private static boolean durationSpoofEnabled;
@@ -116,39 +117,92 @@ final class VoiceRelayNativeForward {
         synchronized(VoiceRelayNativeForward.class){spoofEnabled=durationSpoofEnabled;}
         new Thread(()->{
             int ms=VoiceRelaySourceMetadata.durationMs(message);
-            File found=played!=null?played:VoiceRelayReceivedResolver.resolve(a,message);
-            final File source=found;
+            File found=null,temporary=null;boolean preparationFailed=false;
+            try {
+                if(VoiceCompatibility.localAudioEnabled()){
+                    Object raw=sourceField(message,"field_imgPath");String key=raw instanceof String?((String)raw).trim():null;
+                    VoiceLocalSource selected=VoiceLocalSource.resolve(a,key,played,ms);
+                    if(selected!=null){found=selected.forForward(a);if(found!=selected.file)temporary=found;}
+                }else found=played!=null?played:VoiceRelayReceivedResolver.resolve(a,message);
+            }catch(Throwable t){preparationFailed=true;log("VOICE_SOURCE_PREPARE_FAILED kind="+t.getClass().getSimpleName()+" reason="+(t instanceof java.io.IOException&&t.getMessage()!=null&&t.getMessage().matches("[A-Za-z0-9_-]{1,80}")?t.getMessage():"normalization"));}
+            final File source=found, staged=temporary;
+            final boolean conversionFailed=preparationFailed;
             final int sourceMs=ms;
             MAIN.post(()->{
                 synchronized(VoiceRelayNativeForward.class){resolvingSource=false;}
                 if(source==null) {
-                    toast(a,"找不到这条语音的本地文件；请先播放后重试");
+                    if(staged!=null)staged.delete();
+                    toast(a,conversionFailed?"语音格式转换失败，未发送":"找不到可转发的语音文件；请先播放后重试");
                     return;
                 }
                 if(!spoofEnabled && sourceMs<=0) {
                     // Fail closed: otherwise the native 1.8-second placeholder
                     // would silently create an incorrect displayed duration.
+                    if(staged!=null)staged.delete();
                     toast(a,"无法读取原语音时长，未发送；请导出 VOICE_SOURCE_DURATION 日志");
                     return;
                 }
-                open(sourceView,source,sourceMs);
+                open(sourceView,source,sourceMs,staged);
             });
         },"ZilinVchat-voice-source-metadata").start();
     }
 
-    static void open(View sourceView, File voice, int durationMs) {
-        Activity a = activity(sourceView == null ? null : sourceView.getContext());
+    /** Snapshot selected favorite bytes and measure real decoded duration before native picker. */
+    static void openFavorite(Activity a,File original,java.util.function.BooleanSupplier selected){
+        if(a==null||!FavoriteVoiceProbe.DETAIL.equals(a.getClass().getName())||!selected.getAsBoolean())return;
+        synchronized(VoiceRelayNativeForward.class){
+            if(resolvingSource||pendingSource!=null||activeRecorder||controllerResolving){toast(a,"上一条语音转发还未结束");return;}
+            resolvingSource=true;
+        }
+        final long bytes=original.length(),modified=original.lastModified();
+        new Thread(()->{
+            File snapshot=null,pcm=null,prepared=null;int ms=-1;boolean ok=false;
+            try{
+                if(!FavoriteVoiceRules.validSize(bytes))throw new java.io.IOException("favorite_size");
+                snapshot=File.createTempFile("zilin_fav_",".amr",a.getCacheDir());
+                try(java.io.InputStream in=new java.io.FileInputStream(original);java.io.OutputStream out=new java.io.FileOutputStream(snapshot)){
+                    byte[] buffer=new byte[32768];int n;long total=0;
+                    while((n=in.read(buffer))!=-1){if((total+=n)>bytes)throw new java.io.IOException("favorite_changed");out.write(buffer,0,n);}
+                    if(total!=bytes||original.length()!=bytes||original.lastModified()!=modified)throw new java.io.IOException("favorite_changed");
+                }
+                VoiceLocalSource local=VoiceLocalSource.favoriteSnapshot(snapshot);
+                pcm=File.createTempFile("zilin_fav_duration_",".pcm",a.getCacheDir());
+                int rate=local.decode(a,pcm);ms=FavoriteVoiceRules.duration(pcm.length(),rate);
+                if(ms<1)throw new java.io.IOException("favorite_duration");
+                log("FAV_SOURCE_VERIFIED codec="+local.codec+" durationMs="+ms);
+                prepared=local.forForward(a);ok=VoiceForwardRelay.isPrefixedSilk(prepared);
+                if(!ok)throw new java.io.IOException("favorite_silk_invalid");
+            }catch(Throwable t){Log.w(FavoriteVoiceProbe.TAG,"FAV_PREPARE_FAILED kind="+t.getClass().getSimpleName()+" reason="+(t instanceof java.io.IOException&&t.getMessage()!=null&&t.getMessage().matches("[A-Za-z0-9_-]{1,80}")?t.getMessage():"normalization"));}
+            finally{if(pcm!=null)pcm.delete();if(snapshot!=null&&(!ok||!snapshot.equals(prepared)))snapshot.delete();if(!ok&&prepared!=null)prepared.delete();}
+            final File send=ok?prepared:null;final int duration=ms;
+            MAIN.post(()->{
+                synchronized(VoiceRelayNativeForward.class){resolvingSource=false;}
+                if(send==null){toast(a,"收藏语音转换失败，未发送");return;}
+                if(!selected.getAsBoolean()||a.isFinishing()||a.isDestroyed()){send.delete();Log.i(FavoriteVoiceProbe.TAG,"FAV_FORWARD_SKIP reason=selection_changed");return;}
+                Log.i(FavoriteVoiceProbe.TAG,"FAV_FORWARD_PREPARED durationMs="+duration);
+                open(a,send,duration,send);
+            });
+        },"ZilinVchat-favorite-source").start();
+    }
+
+    private static void open(View sourceView, File voice, int durationMs,File staged) {
+        open(activity(sourceView == null ? null : sourceView.getContext()),voice,durationMs,staged);
+    }
+
+    private static void open(Activity a, File voice, int durationMs,File staged) {
         if (a == null || voice == null || !voice.isFile() || !voice.canRead()) {
+            if(staged!=null)staged.delete();
             log("VOICE_NATIVE_PICKER status=source_or_activity_unavailable");
             if (a != null) toast(a, "未找到原始语音，请先播放这条语音再长按转发");
             return;
         }
         synchronized (VoiceRelayNativeForward.class) {
             if (pendingSource != null || activeRecorder || controllerResolving) {
+                if(staged!=null)staged.delete();
                 toast(a, "上一条语音转发还未结束");
                 return;
             }
-            pendingSource = voice;
+            pendingSource = voice;pendingTemporary=staged;
             pendingDurationMs=durationMs;
             menuController = scanUi(a);
             pickerAt = SystemClock.elapsedRealtime();
@@ -448,9 +502,17 @@ final class VoiceRelayNativeForward {
         ending=false;recordConstructed=false;
         generation++;lastStatus=why;
         VoiceForwardRelay.cancelNative();
+        if(pendingTemporary!=null){pendingTemporary.delete();pendingTemporary=null;}
         log("VOICE_NATIVE_SEND status=reset reason="+why);
     }
 
+    private static Object sourceField(Object obj,String name){
+        for(Class<?> c=obj==null?null:obj.getClass();c!=null&&c!=Object.class;c=c.getSuperclass()){
+            try{Field f=c.getDeclaredField(name);f.setAccessible(true);return f.get(obj);}
+            catch(NoSuchFieldException ignored){}catch(Throwable ignored){return null;}
+        }
+        return null;
+    }
     private static Object findController(Activity a) {
         // Prefer the controller actually attached to the current ChatFooter.
         Object ui=menuController;

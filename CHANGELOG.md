@@ -1,4 +1,277 @@
+## 4.2.0 (137)
+
+- Final source based on developer-accepted RC2 (136). Update build and diagnostic version identifiers; simplify compatibility copy without changing fingerprint or feature gates.
+- RC1 smoke checks and RC2 icon checks accepted by developer. Play 8.0.79 legacy support retained; developer chose not to require a separate new regression run for release preparation. No independent new device-test evidence claimed.
+- Public distribution checks remain listed in PUBLIC_RELEASE_CHECKLIST.md, including statistics consent/control and resolved dependency notices. Signed Final APK build and smoke check remain local tasks.
+
+## 4.2.0-rc2 (136)
+
+- Developer confirmed RC1 13/13 smoke checks; reported low-contrast PC login proxy icon on dark toolbar. Tint only the proxy ImageView using the verified native toolbar title's current text color (SRC_IN), preserving native glyph alpha, size, click, collapse and restoration. Cache tint separately from native bitmap and reset on proxy removal. Applies to the three supported 8.0.80 builds; no change to other features or statistics.
+- RC2 Android build and targeted light/dark theme smoke test pending. Final planned versionCode 137; previous release gates remain open.
+
+## 4.2.0-rc1 (135)
+
+- Freeze developer-accepted v134 (OEM 35/35 regression; Play/CN video quote and OEM audio/favorite targeted acceptance). No new features.
+- Remove development chat/DOM discovery, avatar bitmap sampling and diagnostic-only media extractor/player-field enumeration. Retain functional native hooks, identity guards and concise operational diagnostics. Remove raw original-button label logging, not manual click latch.
+- Align version, README, privacy and third-party notices. Preserve stats policy and preferences; explicit consent review and final signed APK inspection remain release gates.
+- RC1 Android build and post-cleanup device smoke test pending; no APK published.
+
+## 4.2.0-chat-phase14C.3-OEM (134)
+
+- Developer accepted OEM 14C.2.1 video swipe quote, 8/8 targeted checks. Extend the same verified video candidate resolver to exact Play 3202 and CN 3220; native menu, gesture thresholds, haptics and fail-closed message identity remain unchanged. Play/CN video quote still needs device acceptance.
+- Enable shared local audio WAV export and format-validated forwarding (including RAW OPUS normalization) on exact OEM 3220. OEM 14C.1 signature/UI comparison and 14C.2 native SILK relay evidence support reuse of CN mapping. Enable favorite forwarding via shared domestic mapping (am.x, voice ID 0x7f0a2017); existing CN/OEM versioned initializer already includes independent favorite readiness. Preserve native successful-play and current view canonical path equality requirements. No codec or transport changes; OEM runtime audio acceptance pending.
+- Align diagnostic version and settings descriptions. Legacy 3183, unknown fingerprints and secondary processes remain gated; stats unchanged.
+
+## 4.2.0-chat-phase14C.2.1-OEM (133)
+
+- OEM 14C.2 confirmed text/image/voice native quote, video timestamp type 43, compact banner, avatar and original-image actions. SwipeQuote previously accepted only types 1/3/34 on every build. Add OEM-only video candidate on the shared frame ID using the exact native video parent, current row, and existing verified video message resolver (43/62). Keep identity checks, thresholds, native quote menu verification, vibration policy and cancellation unchanged. Timestamp UI need not be enabled. Play/CN quote behavior unchanged; video native quote availability and runtime identity still require device verification. No voice feature gate or statistics changes.
+
+## 4.2.0-chat-phase14C.2-OEM (132)
+
+- OEM 14C.1 runtime discovery confirmed registered OEM fingerprint, CN-equivalent banner hierarchy, row/avatar/video mappings, native quote menu and original-image action. Enable six UI/gesture features using shared domestic mapping, including exact-zero ListView measurement and getView timestamp binding. Keep separate OEM route and all preference/identity checks.
+- Disable only the OEM automatic read-only tree probe after discovery; retain CN/Play behavior. New voice save/OPUS and favorite forwarding remain gated for OEM until 14C.3. Existing OEM voice relay and read-all logic unchanged. Android build and device acceptance pending.
+
+## 4.2.0-chat-phase14C.1-OEM (131)
+
+- Freeze standard CN 14B.6.1 after Phase 14B.7 regression; preserve Play and CN functional implementation, statistics and all exact-build activation gates.
+- Start OEM-specific read-only comparison against CN mappings: method signatures, field types, visible UI identities, video row and original-image label recognition. Do not activate new unverified OEM hooks. Existing rounded conversation-avatar support remains unchanged.
+- Previous OEM static analysis documents identical resources.arsc, 12/18 identical DEX entries; 6 differed. Original APK was partial; no fresh binary comparison here. OEM runtime evidence required.
+
+## 4.2.0-chat-phase14B.6.1-CN (130)
+
+- CN favorite initialization fix: 14B.6 device log shows successful hook installation but no FAV_RELAY_READY / detail/menu events. The separate CN versioned route omitted the favorite readiness gate. Include enabled favorite in native duration and relay preflight; call FavoriteVoiceProbe.ready with actual relay hook readiness. Keep chat menu independently controlled by wantForward. OEM still excluded by exact FavoriteVoiceMapping. No playback, source binding, audio processing, or other feature changes. Device verification pending.
+
+## 4.2.0-chat-phase14B.6-CN (129)
+
+- CN 14B.5 SILK WAV export and native relay verified in device log; OPUS, independent-save and spoof coverage still pending.
+- Enable favorite forwarding candidate on exact standard CN 3220, observed FavoriteVoiceDetailUI / FavChatVoiceView 0x7f0a2017 / y0 click. CN am.x#t is a tentative signature-checked candidate, not a proven mapping. Existing chat playback discovery provides exact runtime-controller fallback if first opening a chat voice.
+- Require user play, native successful callback, exact foreground item, app-owned favorite file, and CN view h canonical path equality before source binding. Reuse existing snapshot/decode/native picker/recipient verification, no autoplay or pre-play forwarding. No paths or audio contents in diagnostics. Play, OEM and 3183 behavior preserved; CN device verification pending.
+
+## 4.2.0-chat-phase14B.5-CN (128)
+
+- Enable chat WAV export and shared validated local audio source/OPUS normalization on the exact standard CN 3220 fingerprint. Reuse native CN message, playback and send mapping and the verified CN chat host/popup. Do not expand OEM or 3183 behavior despite the shared legacy voice transport mapping.
+- Preserve original audio, use the existing temporary-file decode/normalize/verification pipeline; unknown formats fail closed. Extend bounded voice-format diagnostics to CN. Favorite voice remains Play-only.
+- User accepted 14B.4.1 compile-fix banner/video baseline. Android build and CN SILK/OPUS device verification pending; statistics and previous UI features unchanged.
+
+## 4.2.0-chat-phase14B.4.1-CN-compile-fix (127)
+
+- Move CN banner measurement hook out of prepareUsageStats into installCompactDeviceLogin(adapter), after feature and adapter checks and before attaching controllers. Restore the statistics lifecycle method byte-for-byte to Phase 14B.4. Preserve measurement behavior and all other features. Android compile and device verification pending.
+
+## 4.2.0-chat-phase14B.4.1-CN (126)
+
+- Phase 14B.4 device log: native banner still 130px after height=0; title proxy click succeeded. User accepted video timestamps. Only CN header measurement changes.
+- Hook LinearLayout.onMeasure only in exact CN route; override height spec to EXACTLY 0 only for the controller-owned, verified, active native banner whose layout height is already zero. Keep native width, visibility, original click and restore logic. Force layout on collapse/restore to invalidate cached measurements. If hook installation fails, leave native banner untouched.
+- Add measured-height diagnostics; Play and other features unchanged. Actual ListView layout, login/logout and scroll require device verification.
+
+## 4.2.0-chat-phase14B.4-CN (125)
+
+- CN 3220: enable compact native device-login banner with observed ConversationListView hierarchy and toolbar; retain native click, restore, and visibility behavior. OEM remains gated.
+- CN 3220: verify ao5.zb video row, ChattingVideoMvvmView, ao5.ac action tag and typed video message before applying the existing timestamp overlay. Actual video message binding and ListView collapse require device acceptance.
+- Keep Phase 14B.3 accepted image/quote/vibration and statistics logic unchanged.
+
+## 4.2.0-chat-phase14B.3-CN (124)
+- CN original image: normalize Unicode and accept narrowly scoped original/download-original labels with optional size. Exact gallery button, wrapper, pager, uniqueness and per-page latch remain mandatory. Record bounded labels only on verified native original control; manual tap latches the exact control. Unknown labels still fail closed; actual CN runtime wording needs confirmation.
+- System vibrator dump confirms both 80ms and 120ms notification effects rejected by global vibration settings (vibrateOn=false); retain Phase 14B.2 vibration code and require normal user settings for physical feedback. No system settings changes.
+- Play behavior and other features unchanged. Android build/device test pending.
+
+## 4.2.0-chat-phase14B.2-CN (123)
+- CN-only swipe threshold feedback candidate: one 120ms notification waveform; retain silent/DND checks, no bypass flags, no duplicate pulse. Platform acceptance still needs device validation.
+- CN-only original image: exact observed OperationLayerWrapper, 100ms touch settle, 80ms same-page/action confirmation, bounded 2.5s gallery follow and diagnostic button state without text contents. Preserve native click, label gate and once-per-page latch. Play timing unchanged.
+- Other feature code unchanged; CN video timestamp remains pending.
+
+## 4.2.0-chat-phase14B.1-CN (122)
+- Exact CN fingerprint: candidate time (text/image/voice/emoji), avatar double-tap guard, chat avatar clip, swipe quote, original image. Shared Play behavior retained; OEM activation deferred.
+- CN timestamp uses observed getView and exact holder timeTV; video not verified. Device banner, voice save and favorite relay remain pending. Read-only probes retained.
+- Usage statistics and existing voice transport unchanged. Android build and device validation required.
+
+## 4.2.0-chat-phase14B-CN (121)
+
+- Skip new-feature adaptation for Play 3183; keep its existing functions.
+- CN/OEM exact-build local structural discovery and mapped conversation rounded-avatar candidate.
+- Keep Play 3202 features, statistics scheduling and all other functions unchanged.
+- CN/OEM new-feature mapping and device validation pending.
+
+## 4.2.0-chat-phase13.4-stats (119) — daily activity delivery only
+
+- Base on accepted Phase 13.3-swipe, preserving multitouch cancellation and all enhancement hooks. Official-account returning red dot remains deferred.
+- On an enabled installation's foreground signal, aim for 3 successful same-Beijing-day active acknowledgments, serially at roughly first use / +5s / +15s; retry failures after 60s. Persist attempt admission and next deadline before the request, success only after validated acknowledgment. Cap active attempts at 12 per installation/day, including build refreshes. Migrate the legacy single-ACK state without changing UUID or consent settings. A changed build may receive an additional ACK within the same daily budget after the 3-ACK target.
+- One serial worker; stop at quota/cap/day rollover, cancel pending work on consent change. Foreground-only 60s local signals recover process death and midnight; no new alarm, service, wake lock or permissions. An admitted in-flight request may finish after disable; a killed process cannot guarantee all three acknowledgments.
+- Keep API, endpoint, JSON fields, UUID, registration and transport checks. Correct current default-on documentation; no consent code changed. Explicit opt-in recommended before public release. Pure delivery/state tests and Java syntax check passed; Android build, server rate limits and real lifecycle scheduling require validation.
+
+## 4.2.0-chat-phase13.3-swipe (118) — latch swipe quote after confirmation
+
+- Base on Phase 13.2 only. User confirmed the 80 ms notification vibration works. The official-account returning red dot is explicitly deferred; do not modify the Read All path or claim it is fixed.
+- Latch a verified captured gesture at the first valid 64 dp threshold (including final UP). Once latched, a normal UP commits the original message without re-testing displacement, vertical drift or the 1500 ms pre-latch limit. True system cancellation, multitouch, detached/rebound target and superseding gesture remain rejection conditions. Preserve the existing native menu verification, original-message identity and one-shot vibration policy. No auto-send.
+- Extend diagnostic logs for release, invalidation and stale native targets. Pure gesture policy regression tests; real touch dispatch and Android build/device validation remain pending. Version code 118 avoids collision with other local experimental candidates.
+
+## 4.2.0-chat-phase13.2 (115) — swipe haptic only
+
+- Phase 13.1 log shows three submitted 32 ms touch vibration requests with successful native quote actions, but no perceptible vibration. Use an 80 ms single notification-usage pulse, following the existing PriorityChatReminder policy: respect silent ringer, DND, and explicitly disabled notification vibration intensity; no bypass flags or system setting changes. This intentionally uses the notification vibration channel rather than system touch feedback. Log non-sensitive policy values and request outcome, not physical delivery. Keep the original threshold and per-gesture latch. No fallback pulse after submission. Android/device validation pending.
+- Phase 13.1 video time and read-all code unchanged. No new dependencies or permissions.
+
+## 4.2.0-chat-phase13.1 (114) — regression fixes
+
+- PLAY_8080 only: accept the observed gp5.ac/gp5.bc video hierarchy with a verified f9 video message (43/62), reject conflicting candidates, retain the avatar timestamp overlay.
+- Left swipe: one 32 ms touch vibration at the completion threshold, including a final UP-only threshold crossing; no policy bypass, fallback to native CONFIRM when the vibrator is unavailable.
+- Read all: log residual root classification; at most two native official root-only reconciliations after two consecutive zero-upstream checks and no other unread rows. Recheck the live upstream count and root selection before native save; no SQL writes, no invented success.
+- Other accepted features unchanged. Android/device checks pending.
+
+## 4.2.0-chat-phase12.3 (113) — fixed play-first favorite forwarding
+
+- Product decision: revert Phase 12.2 experimental path-field calibration entirely. Base implementation on device-verified Phase 12.1; no direct forwarding from inferred fields, no new download or synchronization logic. Long press before a verified local playback binding prompts the user to play the selected voice. Preserve native playback, explicit forward menu, recipient selection and existing codec handling. Clear binding on pause, revalidate selected view and file before forwarding. Phase 12.2 logs confirm two successful native upload submissions after play (18660 and 7580 ms); both source snapshots were SILK. Direct forwarding is intentionally out of scope. Android device regression remains pending for this build.
+
+## 4.2.0-chat-phase12.1 (111) — favorite voice detail forwarding candidate
+
+- Phase 12 device evidence: FavoriteVoiceDetailUI, FavChatVoiceView 0x7f0a200e, y0 click listener, an.x native playback with absolute favorite path; detail view not long-clickable. Preserve the original favorite index menu. Add a long-press menu only to the exact standalone detail view; require one explicit native play in the current detail visit. Bind only the verified favorite path within WeChat app storage, never search unrelated files. Snapshot local bytes, decode to measure duration, reuse Phase 11.6 normalization and native picker/upload. Clear binding on pause and reject changed source or selection. Favorite and chat forward settings are independent; share relay hooks. Native listener signature, storage root, menu and device send still need validation.
+
+## 4.2.0-chat-phase12 (110) — favorite voice discovery only
+
+- Phase 11.6 accepted: raw Opus normalized to 933 SILK packets and 18.66 s, verified and submitted through native upload; WAV save successful. Preserve audio processing and chat forwarding unchanged.
+- Exact PLAY_8080: independent default-off diagnostic for favorites; bounded Activity, selected view/tag/listener schema, popup and known playback controller observation. No content, paths or audio logged, no new send or file access. Favorite mapping and forwarding implementation pending real-device evidence.
+
+## 4.2.0-chat-phase11.6 (109) — development only
+
+- Phase 11.5: all three encoding profiles fail at the same ResidualEnergyFLP assertion. Pinned upstream CorrMatrixFLP omits the first off-diagonal entry for each lag in the Gram matrix. Replace that class with complete double-accumulated correlations, and ResidualEnergyFLP with finite double-precision covariance arithmetic and a bounded positive fallback. Exclude only the two replaced classes from the extracted JAR. Preserve remaining assertions, original source handling, WAV save, and forward roundtrip verification. Local numerical regression tests; actual pinned codec and device forwarding not verified.
+
+## 4.2.0-chat-phase11.5 (108) — development only
+
+- Phase 11.4 device log confirms raw Opus 16 kHz, 933 packets, Android PCM 48 kHz, 18.66 s, WAV save successful. Two forwarding normalization attempts failed with AssertionError after decode. Preserve the accepted save path and original prefixed SILK relay path. Re-encode PCM with fresh 16 kHz low-complexity SILK state, alternate high-complexity profile and 24 kHz fallback; cap packet capacity at upstream 250 bytes. Each attempt uses unchanged original PCM, validates decoded duration and gross signal level, cleans temporary files and records failing stage and codec stack location without audio or identifiers. Never disable assertions or send partial files. No dependency change. Actual pinned encoder and device forwarding verification pending.
+
+## 4.2.0-chat-phase11.4 (107) — development only
+
+- Phase 11.3 log confirms voiceformat=7, `#!OPUS_RAW_V1`, 152211 bytes, native duration 18700 ms. Add strict mono raw-v1 container parsing, little-endian packet lengths, Opus TOC duration, bounded Ogg page generation with CRC, local Android MediaExtractor/MediaCodec Opus decoding, duration check, PCM WAV at native decoded sample rate, and SILK normalization for forwarding. Adapt 48/12 kHz PCM to 24 kHz for forwarding only. Unknown, malformed and zero-length loss packets fail closed; no original-file mutation or new dependency/network request. Fix stale RuntimeDiagnostics version string. Android build and real WeChat OPUS source verification pending.
+
+## 4.2.0-chat-phase11.3 (106) — diagnostic only
+
+- Phase 11.2: normal SILK save and forward accepted by developer. Unknown received source is 152211 bytes with first byte 0x23, no known SILK/AMR magic, rejected both by storage and playback. Keep source acceptance, WAV decode and forwarding unchanged. Add bounded ASCII container signature token, numeric voice XML format metadata, local MediaExtractor track inspection for rejected exact-key files, and native playback controller class diagnostics. No audio file export, no message content or paths in logs, no new network calls. Unknown formats remain rejected pending identification. Android build/device verification pending.
+
+## 4.2.0-chat-phase11.2 (105) — development only
+
+- Phase 11.1 log: four successful WAV exports; one missing source before playback, four unknown-codec failures after playback, and one native relay rejection. No evidence yet identifying the unknown format.
+- Exact PLAY_8080: share exact storage-key/codec checks between save and forward, retry local storage if playback candidate is unrecognized, test bounded complete raw AMR/AMR-WB frame structure against native duration, support explicit alternate SILK prefix, normalize compatible sources locally before contact selection. Existing prefixed SILK fast path unchanged. Non-native AMR re-encoding to Tencent SILK is lossy and not device-verified; WAV remains PCM16. No source mutation, no additional networking. Temporary conversion files cleaned on completion/cancel; unknown/ambiguous formats fail closed. Diagnostic logs contain sizes, first byte, known magic offsets, codec and outcome, never paths, keys or audio samples. Gradle and actual failing sample validation pending.
+
+## 4.2.0-chat-phase11.1 (104) — development only
+
+- Save selected voice as PCM16 mono WAV. SILK uses the pinned pure Java libjitsi core (24 kHz); AMR uses Android MediaCodec (8/16 kHz). No network during decoding, no source mutation, no compressed export fallback. Decode to private temporary PCM, publish MediaStore WAV only after successful conversion; delete incomplete output. Existing menu and source resolution unchanged. Gradle dependency resolution and real device decode pending.
+
+## 4.2.0-chat-phase11 (103) — development only
+
+- Phase 10.4 developer acceptance 6/6; log confirms seven native original-image actions across multiple pager positions. Freeze image viewer logic.
+- Exact PLAY_8080 only: independent opt-in save voice action in chat long-press menu; reuse selected type-34 message, existing playback association and bounded local voice directory lookup, with exact filename/key and codec checks for saving. No auto playback, recording, sending, network, conversion or source modification. Copy via MediaStore Downloads pending row; publish only after complete copy, delete partial output on failure. SILK/AMR/AMR-WB extensions based on source header. Save and forward can be enabled separately. Swipe-owned quote menus are excluded from save insertion. Android build, actual filename patterns and native menu layout pending device test.
+
+## 4.2.0-chat-phase10.4 (102) — development only
+
+- Phase 10.3 confirmed MMViewPager 0x7f0a34af, indices 100000/100001, and horizontal gestures. Resolve the exact visible pager independently of the action; inspect all visible matching original buttons instead of relying on the first ID match. Reject ambiguous or incomplete scans. Strict per-pager index deduplication; bounded post-swipe follow-up, diagnostic page/action state even without a visible button. Native download unchanged; Android build and device verification pending.
+
+## 4.2.0-chat-phase10.3 (101) — development only
+
+- Phase 10.2: single-image original action confirmed, swipe navigation failed. Prefer a pager near the verified original button instead of treating all visible pagers equally; record class, index and candidate count. Observe touch in the active viewer hierarchy as well as Activity, deduplicate gesture source, ignore multi-touch. If a new action episode follows a horizontal gesture after a prior attempt, rearm even when pager index is unchanged; require button absence or changed button/label, never retry merely because time elapsed. Keep the native click and exact button verification. Actual pager and device behavior pending verification.
+
+## 4.2.0-chat-phase10.2 (100) — development only
+
+- Phase 10.1 captured three manual original actions in LauncherUI: android.widget.Button, id 0x7f0a17bb. Recognize exact verified button ID and original label in LauncherUI or chat gallery, attach bounded/throttled pre-draw observation instead of waiting for independent gallery Activity. No scanning unopened images, outgoing gallery unchanged. Native click once per known pager position or unknown visible episode, rearm conservatively after detach or sustained absence with changed button/horizontal navigation. Manual click latches attempt. Multi-image behavior and Android compile pending device verification.
+
+## 4.2.0-chat-phase10.1 (99) — development only
+
+- Phase 10 enabled and hook installed, but no viewer OPEN event. Add Activity.onPostResume and application lifecycle callbacks, deduplicate active session, log actual foreground Activity class. Add bounded read-only explicit original-action click diagnostics and near-label metadata. Automatic clicking remains exact ImageGalleryUI only; outgoing gallery untouched. No content or identifiers logged. Device verification pending.
+
+## 4.2.0-chat-phase10 (98) — development only
+
+- Phase 9.3 full-row swipe quote accepted by developer (10/10). Freeze swipe quote and all other existing feature implementations.
+- Add opt-in automatic view original in exact PLAY_8080 chat ImageGalleryUI only. Recognize an explicit visible enabled native action with original-image label, require stable candidate, wait until user touch ends, invoke its native click once per verified pager position per resumed session; unknown pager fallback at most one attempt per session. Never scan unopened chats, modify outgoing gallery, or retry downloads automatically. No new module network endpoint; native WeChat original download may consume data. Button and pager identification are runtime candidates, pending Android build and device verification.
+
+## 4.2.0-chat-phase9.3 (97) — development only
+
+- Phase 9.2 native quote popup suppression accepted. Expand swipe start from the bubble rectangle to the entire visible chat-list width at the verified bubble's visible vertical band. Keep the existing 24dp capture / 64dp release thresholds, text/image/voice checks, native scroll/tap/long-press behavior and hidden quote-menu flow. Exclude inter-message spacing and timestamp-only areas; reject overlapping candidates. Lock the original message identity on ACTION_DOWN; use a visible interior bubble coordinate for a blank-area swipe. No new network requests or automatic sending. Android build and on-device acceptance pending.
+
+## 4.2.0-chat-phase9.2 (96) — development only
+
+- Phase 9.1 text, image and voice quote accepted; native long-press popup briefly flashes. Preserve gesture thresholds and native menu action. Hide only a verified swipe-owned popup before show; keep its content and separate popup decor transparent until detach or reuse. Execute the native quote click immediately after synchronous long press returns, or queue it for asynchronous menu creation. Restore on failure/timeout; ordinary long presses remain visible. No message sending, new network requests or unrelated feature changes. Device visual verification pending; native text-selection highlight may need separate adjustment.
+
+## 4.2.0-chat-phase9.1 (95) — development only
+
+- Phase 9 plain text swipe quote accepted on PLAY_8080, four verified native menu clicks. Add exact image and voice bubble checks (types 3 and 34), preserve native text behavior, require verified native quote menu item for every type. Media support pending on-device verification.
+- Add bounded 12dp follow motion and one haptic tick at completion threshold. Restore native translation on release, cancellation, invalidation, new gesture or detach. No message sending, no new network requests. Video and file bubbles unchanged. Android build and device acceptance pending.
+
+## 4.2.0-chat-phase9 (94) — development only
+
+- Phase 8.4 rounded avatars accepted on PLAY_8080; preserve all existing rendering and settings code.
+- Add opt-in swipe left to quote verified plain text bubbles on exact PLAY_8080. Detect horizontal gesture, cancel native touch only after capture, require sufficient leftward release. Revalidate native message identity before invoking the native long press and the verified quote menu item. Never send a message, no new network requests. Non-text messages unchanged; native menu may briefly appear. Android build and on-device acceptance pending.
+
+## 4.2.0-chat-phase8.4 (93) — development only
+
+- Phase 8.3 confirmed native chat ImageView.onDraw, du1.e BitmapDrawable subclass and 72x72 drawable bounds within 94x94 hardware avatar views. The declared du1.e draw method has not yet been observed directly. Replace broad render diagnostics with scoped ImageView.onDraw and du1.e.draw canvas clipping; do not change view layers, layout, image data, or listeners. Keep conversation list outline implementation unchanged.
+- At most two ephemeral local alpha samples at 10% and 20% offsets and center; native 2px corner transparency was insufficient to establish circularity. No image files, RGB logs, or new network requests. Device rendering validation pending.
+
+## 4.2.0-chat-phase8.3 (92) — diagnostic only
+
+- Phase 8.2 software composite executed but chat avatars remained square. Remove chat avatar software layer and canvas modifications; preserve working conversation list outline clipping.
+- On exact PLAY_8080 with rounded avatar enabled, inspect actual native class declarations, image setters, draw methods, avatar/mask/child metadata and at most two transient local alpha-only samples. No RGB, chat contents, user identifiers, files or uploads added. No changes to chat message layout or touch.
+- Android build and device diagnostics pending. This is not a claimed visual fix.
+
+## 4.2.0-chat-phase8.2 (91) — development only
+
+- Phase 8.1 mask outline and dispatchDraw clipping ran but did not visibly round chat avatars. Conversation list clipping stays unchanged.
+- For verified message MaskLayout only, use a software layer and isolate the full native draw; erase the four outer corners with DST_OUT after rendering. Guard nested dispatchDraw fallback, restore canvas state, log actual entry and hardware flag. Do not modify row size, timestamp overlay, touch listeners or other features.
+- PLAY_8080 only. Android build and real-device rendering still need verification; localized software rendering may incur overhead.
+
+## 4.2.0-chat-phase8.1 (90) — development only
+
+- Phase 8 conversation list rounding accepted; message avatar rounding not visible despite applied logs.
+- Preserve conversation outline implementation. For verified message avatars clip native MaskLayout instead of its inner image, including guarded canvas clipping of native dispatchDraw and balanced canvas save/restore. No row, time overlay, touch, or network changes.
+- Exact PLAY_8080 only; Android compilation and device visual validation pending.
+
+## 4.2.0-chat-phase8 (89) — development only
+
+- Phase 7 core double-tap blocking accepted on PLAY_8080 (five logged blocks); unexpected switch reset remains a regression item.
+- Add opt-in rounded avatars for mapped conversation rows and native message avatars on PLAY_8080 only. Use native view outline clipping (50% of shorter edge); preserve size, positions, and touch behavior. Restore conversation avatar outline before native rebind.
+- No network or other feature changes; chat time short-row warning remains a regression item. Android build and device validation pending.
+
+## 4.2.0-chat-phase7 (88) — development only
+
+- Phase 6 (long-message unfolding) cancelled by maintainer; preserve native folding.
+- Phase 5.1 accepted on PLAY_8080, light/dark profiles; timestamp implementation unchanged.
+- Add opt-in chat avatar double-tap guard scoped to PLAY_8080 and verified message avatar hierarchy. First tap and ordinary long press pass through. Rapid second touch is consumed; native behavior and scroll require device validation.
+- No other feature or network changes.
+
+## 4.2.0-chat-phase5.1 (86) — development only
+
+- PLAY_8080: move exact time from the center label to below each native avatar; anchor on actual avatar geometry, use a noninteractive row overlay, reserve minimum space only for short rows and suppress the native centered label for matched rows.
+- Keep the full date on separate line for historical messages, time to seconds; native theme text color, same setting key. Restore native visibility/minimum sizes before adapter rebind. Unverified messages or rows without a verified avatar retain native rendering.
+- No network or other feature changes. Runtime layout verification required.
+
+## 4.2.0-chat-phase5 (85) — development only
+
+- PLAY_8080: per-message exact timestamp using the verified bubble tag a.d.b and native h0.timeTV, with compact vertical padding and pre-measure handling.
+- Separate opt-in setting; preserve all earlier hooks and the accepted device login feature. No network changes. Long-message unfolding is deferred to Phase 6.
+- Skip rows without a verified message rather than invent timestamps. Runtime verification required.
+
+## 4.2.0-chat-phase4.2 (84) — development only
+
+- Phase 4.1 identified chat host, avatar and quote popup, but yielded no message binding path.
+- Probe known voice tag path and bounded gp5/chat wrapper graph; log type and field names only.
+- Observe fixed “更多信息” suffix in MMNeat7extView text arguments and inspect TextPreviewUI independently of the chat tree dump limit.
+- Correct runtime version label. No existing business hook or network changes; no new functional feature yet.
+
+## 4.2.0-chat-phase4.1 (83) — development only
+
+- Phase 4 log had no chat probe records; add explicit gate and lifecycle diagnostics.
+- Temporary fresh diagnostic switch defaults on for exact PLAY_8080 only; can be turned off.
+- Add dedicated chat activity tree fallback and bounded class/field-path-only message binding discovery.
+- No existing feature logic or network changes.
+
+## 4.2.0-chat-phase4 (82) — development only
+
+- Accepted device-phase3 is retained unchanged.
+- Add opt-in read-only chat UI discovery on exact PLAY_8080 only. No message content logging or new network calls.
+- Defer other-build adaptation until all new features are accepted.
+
 # 更新日志
+
+## v4.2.0-device-phase3 (81) — 开发测试版
+
+- 精简设备登录提示：改用绘制前布局处理、保留原行压缩状态、缓存滚动脱离的原生状态；仅 Play 3202，待真机验收。
+- 详见 docs/DEVICE_LOGIN_PHASE3.md。
 
 ## v4.1.0 (78) — 2026-12-06
 

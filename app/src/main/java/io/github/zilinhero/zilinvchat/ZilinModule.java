@@ -57,6 +57,16 @@ public final class ZilinModule extends XposedModule {
     private void prepareUsageStats() {
         try {
             if (statsLifecycleInstalled || !WECHAT.equals(android.app.Application.getProcessName())) return;
+            // Stop the foreground-only minute checks on pause; already-admitted daily
+            // deliveries may finish in the module process without keeping WeChat alive.
+            Method pause = Instrumentation.class.getDeclaredMethod("callActivityOnPause", Activity.class);
+            hook(pause).intercept(chain -> {
+                try {
+                    Activity a = (Activity) chain.getArg(0);
+                    if (a != null && WECHAT.equals(a.getPackageName())) UsageStatsForeground.paused(a);
+                } catch (Throwable ignored) { }
+                return chain.proceed();
+            });
             Method lifecycle = Instrumentation.class.getDeclaredMethod("callActivityOnResume", Activity.class);
             hook(lifecycle).intercept(chain -> {
                 Object result = chain.proceed();
@@ -112,6 +122,397 @@ public final class ZilinModule extends XposedModule {
     private void diagState(String feature,String state) {
         try { if(diagnostics!=null)diagnostics.state(feature,state); } catch(Throwable ignored) { }
     }
+    private boolean compactDeviceLoginInstalled;
+    private final Map<Activity, java.lang.ref.WeakReference<CompactDeviceLogin>> compactDeviceLogins = new WeakHashMap<>();
+
+    /** Isolated phase 3 hook; existing compatibility routes remain untouched. */
+    private void installCompactDeviceLogin(WeChatCompatibility.Adapter adapter) {
+        try {
+            if (compactDeviceLoginInstalled) return;
+            if (!ChatBuildMapping.supports(adapter)) {
+                Log.i(CompactDeviceLogin.TAG, "COMPACT_GATE status=skipped adapter=" + adapter.name());
+                return;
+            }
+            if (remotePreferences == null) remotePreferences = getRemotePreferences(HideSettings.REMOTE_GROUP);
+            if (!DeviceLoginSettings.enabled(remotePreferences)) return;
+            // CN uses a ListView instead of Play's RecyclerView. Install the
+            // measurement correction before attaching controllers; if installation
+            // fails, leave the native banner alone rather than show two icons.
+            if (ChatBuildMapping.domestic(adapter)) {
+                Method measure = android.widget.LinearLayout.class.getDeclaredMethod("onMeasure", int.class, int.class);
+                hook(measure).intercept(chain -> {
+                    CompactDeviceLogin owner = null;
+                    View v = (View) chain.getThisObject();
+                    try {
+                        if (v.getClass() == android.widget.LinearLayout.class
+                                && android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+                                && v.getLayoutParams() != null && v.getLayoutParams().height == 0) {
+                            for (java.lang.ref.WeakReference<CompactDeviceLogin> ref : compactDeviceLogins.values()) {
+                                CompactDeviceLogin c = ref.get();
+                                if (c != null && c.ownsCnZeroMeasure(v)) { owner = c; break; }
+                            }
+                        }
+                    } catch (Throwable t) { Log.w(CompactDeviceLogin.TAG, "CN_BANNER_MEASURE_CHECK_FAILED kind=" + t.getClass().getSimpleName()); }
+                    if (owner == null) return chain.proceed();
+                    int incoming = (Integer) chain.getArg(1);
+                    Object result = chain.proceed(new Object[]{chain.getArg(0),
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.EXACTLY)});
+                    try { owner.reportCnMeasure(v, incoming); } catch (Throwable ignored) { }
+                    return result;
+                });
+                Log.i(CompactDeviceLogin.TAG, "CN_BANNER_MEASURE_HOOK_OK mode=exact_zero");
+            }
+            Method lifecycle = Instrumentation.class.getDeclaredMethod("callActivityOnResume", Activity.class);
+            hook(lifecycle).intercept(chain -> {
+                Object result = chain.proceed();
+                try {
+                    Activity a = (Activity) chain.getArg(0);
+                    if (a != null && !a.isFinishing() && !a.isDestroyed() && WECHAT.equals(a.getPackageName())
+                            && "com.tencent.mm.ui.LauncherUI".equals(a.getClass().getName())) {
+                        java.lang.ref.WeakReference<CompactDeviceLogin> ref = compactDeviceLogins.get(a);
+                        CompactDeviceLogin probe = ref == null ? null : ref.get();
+                        if (probe == null) {
+                            probe = new CompactDeviceLogin(a);
+                            compactDeviceLogins.put(a, new java.lang.ref.WeakReference<>(probe));
+                        }
+                        probe.resume();
+                    }
+                } catch (Throwable t) { Log.w(CompactDeviceLogin.TAG, "COMPACT_ATTACH_FAILED kind=" + t.getClass().getSimpleName()); }
+                return result;
+            });
+            // Native logout hides the exact banner panel, even when its RecyclerView header
+            // is detached. Observe this single ID, never change the native visibility call.
+            try {
+                Method visibility = View.class.getDeclaredMethod("setVisibility", int.class);
+                hook(visibility).intercept(chain -> {
+                    Object self = chain.getThisObject();
+                    View v = self instanceof View ? (View) self : null;
+                    boolean target = CompactDeviceLogin.isNativeVisibilityTarget(v);
+                    int before = target ? v.getVisibility() : -1;
+                    Object result = chain.proceed();
+                    try {
+                        if (target && before != v.getVisibility()
+                                && android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                            for (java.lang.ref.WeakReference<CompactDeviceLogin> ref : compactDeviceLogins.values()) {
+                                CompactDeviceLogin controller = ref.get();
+                                if (controller != null) controller.onNativeVisibilityChanged(v);
+                            }
+                        }
+                    } catch (Throwable t) { Log.w(CompactDeviceLogin.TAG, "NATIVE_VISIBILITY_FAILED kind=" + t.getClass().getSimpleName()); }
+                    return result;
+                });
+                Log.i(CompactDeviceLogin.TAG, "NATIVE_VISIBILITY_HOOK_OK");
+            } catch (Throwable t) { Log.w(CompactDeviceLogin.TAG, "NATIVE_VISIBILITY_HOOK_FAILED kind=" + t.getClass().getSimpleName()); }
+            compactDeviceLoginInstalled = true;
+            Log.i(CompactDeviceLogin.TAG, "COMPACT_HOOK_OK adapter=" + adapter.name() + " mode=predraw");
+        } catch (Throwable t) { Log.w(CompactDeviceLogin.TAG, "COMPACT_HOOK_FAILED kind=" + t.getClass().getSimpleName()); }
+    }
+
+    private boolean chatTimestampInstalled;
+    private void installChatTimestamp(WeChatCompatibility.Adapter adapter, ClassLoader loader) {
+        if(chatTimestampInstalled || !ChatBuildMapping.supports(adapter))return;
+        try {
+            if(remotePreferences==null)remotePreferences=getRemotePreferences(HideSettings.REMOTE_GROUP);
+            boolean enabled=ChatTimestamp.enabled(remotePreferences);
+            Log.i(ChatTimestamp.TAG,"TIME_CONFIG enabled="+enabled+" adapter="+adapter.name());
+            if(!enabled)return;
+            Class<?> rowClass=Class.forName(ChatTimestamp.ROW,false,loader);
+            if(!ViewGroup.class.isAssignableFrom(rowClass))return;
+            // After native bind, refresh the label; before native bind, restore the
+            // previously reused view so native state is not contaminated.
+            int binds=0;
+            Class<?> adapterClass=Class.forName("com.tencent.mm.ui.chatting.adapter.k",false,loader);
+            for(Method m:adapterClass.getDeclaredMethods()){
+                if(adapter!=WeChatCompatibility.Adapter.PLAY_8080 || !m.getName().equals("D0") || java.lang.reflect.Modifier.isStatic(m.getModifiers()) || java.lang.reflect.Modifier.isAbstract(m.getModifiers()) || m.isSynthetic())continue;
+                final int argc=m.getParameterCount();
+                try {
+                    hook(m).intercept(chain->{
+                        View row=null;
+                        boolean main=android.os.Looper.myLooper()==android.os.Looper.getMainLooper();
+                        if(main)try{
+                            for(int j=0;j<argc && row==null;j++)row=ChatTimestamp.rowFromArg(chain.getArg(j));
+                            if(row!=null)ChatTimestamp.restore(row);
+                        }catch(Throwable ignored){}
+                        Object result=chain.proceed();
+                        if(main && row!=null)try{ChatTimestamp.update(row);}catch(Throwable t){Log.w(ChatTimestamp.TAG,"TIME_BIND_FAILED kind="+t.getClass().getSimpleName());}
+                        return result;
+                    });binds++;
+                }catch(Throwable ignored){}
+            }
+            if(ChatBuildMapping.domestic(adapter))try{
+                Method bind=adapterClass.getDeclaredMethod("getView",int.class,View.class,ViewGroup.class);
+                if(bind.getReturnType()==View.class && !java.lang.reflect.Modifier.isStatic(bind.getModifiers())){
+                    hook(bind).intercept(chain->{
+                        boolean main=android.os.Looper.myLooper()==android.os.Looper.getMainLooper();
+                        if(main)try{Object old=chain.getArg(1);if(old instanceof View && ChatTimestamp.row((View)old))ChatTimestamp.restore((View)old);}catch(Throwable ignored){}
+                        Object result=chain.proceed();
+                        if(main)try{if(result instanceof View && ChatTimestamp.row((View)result))ChatTimestamp.update((View)result);}catch(Throwable t){Log.w(ChatTimestamp.TAG,"TIME_CN_BIND_FAILED kind="+t.getClass().getSimpleName());}
+                        return result;
+                    });binds++;
+                }
+            }catch(Throwable t){Log.w(ChatTimestamp.TAG,"TIME_CN_BIND_UNAVAILABLE kind="+t.getClass().getSimpleName());}
+            // Before measurement covers newly allocated or detached/recycled rows.
+            // If inherited, the hook is still guarded by exact class and resource ID.
+            Method measure=null;
+            for(Class<?> c=rowClass;c!=null;c=c.getSuperclass())try{measure=c.getDeclaredMethod("onMeasure",int.class,int.class);break;}catch(NoSuchMethodException ignored){}
+            if(measure==null)throw new NoSuchMethodException("onMeasure");
+            hook(measure).intercept(chain->{
+                try{Object self=chain.getThisObject();if(self instanceof View && ChatTimestamp.row((View)self) && android.os.Looper.myLooper()==android.os.Looper.getMainLooper())ChatTimestamp.update((View)self);}catch(Throwable t){Log.w(ChatTimestamp.TAG,"TIME_MEASURE_FAILED kind="+t.getClass().getSimpleName());}
+                return chain.proceed();
+            });
+            chatTimestampInstalled=true;
+            Log.i(ChatTimestamp.TAG,"TIME_HOOK_OK mode=avatar_below binds="+binds+" measure="+measure.getDeclaringClass().getName());
+        }catch(Throwable t){Log.w(ChatTimestamp.TAG,"TIME_HOOK_FAILED kind="+t.getClass().getSimpleName());}
+    }
+
+    private boolean roundedAvatarInstalled;
+    private void installRoundedAvatar(WeChatCompatibility.Adapter adapter,ClassLoader loader){
+        if(roundedAvatarInstalled || !ChatBuildMapping.supports(adapter))return;
+        try{
+            if(remotePreferences==null)remotePreferences=getRemotePreferences(HideSettings.REMOTE_GROUP);
+            boolean enabled=RoundedAvatar.enabled(remotePreferences);
+            Log.i(RoundedAvatar.TAG,"AVATAR_CONFIG enabled="+enabled+" adapter="+adapter.name());
+            if(!enabled)return;
+            Class<?> avatar=Class.forName(AvatarDoubleTapGuard.AVATAR,false,loader);
+            Class<?> drawable=Class.forName(ChatBuildMapping.current().drawable,false,loader);
+            if(!android.widget.ImageView.class.isAssignableFrom(avatar)||!android.graphics.drawable.BitmapDrawable.class.isAssignableFrom(drawable))return;
+            Method nativeDraw=drawable.getDeclaredMethod("draw",android.graphics.Canvas.class);
+            if(nativeDraw.getReturnType()!=void.class || java.lang.reflect.Modifier.isStatic(nativeDraw.getModifiers()))return;
+            Method onDraw=null;
+            for(Class<?> c=avatar;c!=null;c=c.getSuperclass())try{
+                onDraw=c.getDeclaredMethod("onDraw",android.graphics.Canvas.class);break;
+            }catch(NoSuchMethodException ignored){}
+            if(onDraw==null||onDraw.getReturnType()!=void.class)throw new NoSuchMethodException("onDraw");
+            hook(nativeDraw).intercept(chain->{
+                android.graphics.Canvas canvas=(android.graphics.Canvas)chain.getArg(0);
+                int saved=-1;
+                if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper())try{
+                    saved=ChatAvatarDrawableClip.beginDrawable(chain.getThisObject(),canvas);
+                }catch(Throwable t){ChatAvatarDrawableClip.failure(t);}
+                try{return chain.proceed();}
+                finally{ChatAvatarDrawableClip.endDrawable(canvas,saved);}
+            });
+            Log.i(RoundedAvatar.TAG,"AVATAR_DRAWABLE_HOOK_OK target="+ChatBuildMapping.current().drawable+"#draw(Canvas)");
+            hook(onDraw).intercept(chain->{
+                Object self=chain.getThisObject();
+                android.graphics.Canvas canvas=(android.graphics.Canvas)chain.getArg(0);
+                ChatAvatarDrawableClip.Scope scope=null;
+                if(self!=null && self.getClass()==avatar && android.os.Looper.myLooper()==android.os.Looper.getMainLooper())try{
+                    scope=ChatAvatarDrawableClip.beginView((android.widget.ImageView)self,canvas);
+                }catch(Throwable t){ChatAvatarDrawableClip.failure(t);}
+                try{return chain.proceed();}
+                finally{
+                    if(scope!=null){
+                        ChatAvatarDrawableClip.endView(canvas,scope);
+                    }
+                }
+            });
+            roundedAvatarInstalled=true;
+            Log.i(RoundedAvatar.TAG,"AVATAR_HOOK_OK mode=drawable_clip target="+onDraw.getDeclaringClass().getName());
+        }catch(Throwable t){Log.w(RoundedAvatar.TAG,"AVATAR_HOOK_FAILED kind="+t.getClass().getSimpleName());}
+    }
+
+    private boolean avatarDoubleTapInstalled;
+    private void installAvatarDoubleTap(WeChatCompatibility.Adapter adapter,ClassLoader loader){
+        if(avatarDoubleTapInstalled || !ChatBuildMapping.supports(adapter))return;
+        try{
+            if(remotePreferences==null)remotePreferences=getRemotePreferences(HideSettings.REMOTE_GROUP);
+            boolean enabled=AvatarDoubleTapGuard.enabled(remotePreferences);
+            Log.i(AvatarDoubleTapGuard.TAG,"PAT_CONFIG enabled="+enabled+" adapter="+adapter.name());
+            if(!enabled)return;
+            Class<?> avatar=Class.forName(AvatarDoubleTapGuard.AVATAR,false,loader);
+            if(!View.class.isAssignableFrom(avatar))return;
+            Method dispatch=null;
+            for(Class<?> c=avatar;c!=null;c=c.getSuperclass())try{
+                dispatch=c.getDeclaredMethod("dispatchTouchEvent",android.view.MotionEvent.class);break;
+            }catch(NoSuchMethodException ignored){}
+            if(dispatch==null || dispatch.getReturnType()!=boolean.class)throw new NoSuchMethodException("dispatchTouchEvent");
+            hook(dispatch).intercept(chain->{
+                View v=null;
+                try{
+                    Object self=chain.getThisObject();
+                    if(self!=null && self.getClass()==avatar && android.os.Looper.myLooper()==android.os.Looper.getMainLooper()){
+                        v=(View)self;
+                        if(AvatarDoubleTapGuard.consume(v,(android.view.MotionEvent)chain.getArg(0)))return true;
+                    }
+                }catch(Throwable t){Log.w(AvatarDoubleTapGuard.TAG,"PAT_GUARD_FAILED kind="+t.getClass().getSimpleName());}
+                Object result=chain.proceed();
+                if(v!=null && Boolean.FALSE.equals(result))AvatarDoubleTapGuard.unhandled(v);
+                return result;
+            });
+            avatarDoubleTapInstalled=true;
+            Log.i(AvatarDoubleTapGuard.TAG,"PAT_HOOK_OK mode=avatar_touch target="+dispatch.getDeclaringClass().getName());
+        }catch(Throwable t){Log.w(AvatarDoubleTapGuard.TAG,"PAT_HOOK_FAILED kind="+t.getClass().getSimpleName());}
+    }
+
+    private boolean swipeQuoteInstalled;
+    private void installSwipeQuote(WeChatCompatibility.Adapter adapter,ClassLoader loader){
+        if(swipeQuoteInstalled||!ChatBuildMapping.supports(adapter))return;
+        try{
+            if(remotePreferences==null)remotePreferences=getRemotePreferences(HideSettings.REMOTE_GROUP);
+            boolean enabled=SwipeQuote.enabled(remotePreferences);
+            Log.i(SwipeQuote.TAG,"QUOTE_CONFIG enabled="+enabled+" adapter="+adapter.name());
+            if(!enabled)return;
+            SwipeQuote.configureVideo(adapter);
+            Class<?> list=Class.forName(SwipeQuote.LIST,false,loader);
+            if(!ViewGroup.class.isAssignableFrom(list))return;
+            Method dispatch=null;
+            for(Class<?> c=list;c!=null;c=c.getSuperclass())try{dispatch=c.getDeclaredMethod("dispatchTouchEvent",android.view.MotionEvent.class);break;}catch(NoSuchMethodException ignored){}
+            if(dispatch==null||dispatch.getReturnType()!=boolean.class)throw new NoSuchMethodException("dispatchTouchEvent");
+            int menus=0;
+            for(Class<?>[] args:new Class<?>[][]{new Class<?>[]{View.class},new Class<?>[]{View.class,int.class,int.class},new Class<?>[]{View.class,int.class,int.class,int.class}})try{
+                Method m=PopupWindow.class.getDeclaredMethod("showAsDropDown",args);
+                hook(m).intercept(chain->{
+                    if(android.os.Looper.myLooper()!=android.os.Looper.getMainLooper())return chain.proceed();
+                    PopupWindow popup=(PopupWindow)chain.getThisObject();View anchor=(View)chain.getArg(0);
+                    try{SwipeQuote.beforePopup(popup,anchor);}catch(Throwable t){SwipeQuote.failure(t);}
+                    Object result;
+                    try{result=chain.proceed();}catch(Throwable t){try{SwipeQuote.popupFailed(popup);}catch(Throwable ignored){}throw t;}
+                    try{SwipeQuote.popup(popup,anchor);}catch(Throwable t){SwipeQuote.popupFailed(popup);SwipeQuote.failure(t);}
+                    return result;
+                });menus++;
+            }catch(Throwable ignored){}
+            try{
+                Method m=PopupWindow.class.getDeclaredMethod("showAtLocation",View.class,int.class,int.class,int.class);
+                hook(m).intercept(chain->{
+                    if(android.os.Looper.myLooper()!=android.os.Looper.getMainLooper())return chain.proceed();
+                    PopupWindow popup=(PopupWindow)chain.getThisObject();View anchor=(View)chain.getArg(0);
+                    try{SwipeQuote.beforePopup(popup,anchor);}catch(Throwable t){SwipeQuote.failure(t);}
+                    Object result;
+                    try{result=chain.proceed();}catch(Throwable t){try{SwipeQuote.popupFailed(popup);}catch(Throwable ignored){}throw t;}
+                    try{SwipeQuote.popup(popup,anchor);}catch(Throwable t){SwipeQuote.popupFailed(popup);SwipeQuote.failure(t);}
+                    return result;
+                });menus++;
+            }catch(Throwable ignored){}
+            if(menus==0)return;
+            hook(dispatch).intercept(chain->{
+                Object self=chain.getThisObject();
+                if(self!=null&&self.getClass()==list&&android.os.Looper.myLooper()==android.os.Looper.getMainLooper())try{
+                    if(SwipeQuote.consume((View)self,(android.view.MotionEvent)chain.getArg(0)))return true;
+                }catch(Throwable t){SwipeQuote.failure(t);}
+                return chain.proceed();
+            });
+            swipeQuoteInstalled=true;
+            Log.i(SwipeQuote.TAG,"QUOTE_HOOK_OK mode=row_band_hidden_native_menu menus="+menus+" target="+dispatch.getDeclaringClass().getName());
+        }catch(Throwable t){SwipeQuote.failure(t);}
+    }
+
+    private boolean autoOriginalImageInstalled;
+    private void installAutoOriginalImage(WeChatCompatibility.Adapter adapter,ClassLoader loader){
+        if(autoOriginalImageInstalled||!ChatBuildMapping.supports(adapter))return;
+        try{
+            if(remotePreferences==null)remotePreferences=getRemotePreferences(HideSettings.REMOTE_GROUP);
+            boolean enabled=AutoOriginalImage.enabled(remotePreferences);
+            Log.i(AutoOriginalImage.TAG,"ORIGINAL_VIEW_CONFIG enabled="+enabled+" adapter="+adapter.name());
+            if(!enabled)return;
+            Method resume=Instrumentation.class.getDeclaredMethod("callActivityOnResume",Activity.class);
+            Method pause=Instrumentation.class.getDeclaredMethod("callActivityOnPause",Activity.class);
+            java.util.Set<Method> dispatches=new java.util.HashSet<>();
+            for(String host:new String[]{AutoOriginalImage.LAUNCHER,AutoOriginalImage.GALLERY}){
+                try{
+                    Class<?> cls=Class.forName(host,false,loader);
+                    if(!Activity.class.isAssignableFrom(cls))continue;
+                    for(Class<?> c=cls;c!=null;c=c.getSuperclass())try{
+                        Method dispatch=c.getDeclaredMethod("dispatchTouchEvent",android.view.MotionEvent.class);
+                        if(dispatch.getReturnType()==boolean.class&&dispatches.add(dispatch)){
+                            hook(dispatch).intercept(chain->{
+                                try{if(AutoOriginalImage.target(chain.getThisObject()))AutoOriginalImage.touch((Activity)chain.getThisObject(),(android.view.MotionEvent)chain.getArg(0));}catch(Throwable ignored){}
+                                return chain.proceed();
+                            });
+                        }break;
+                    }catch(NoSuchMethodException ignored){}
+                }catch(Throwable t){Log.w(AutoOriginalImage.TAG,"ORIGINAL_VIEW_TOUCH_HOOK_FAILED host="+host+" kind="+t.getClass().getSimpleName());}
+            }
+            try{
+                Method viewDispatch=ViewGroup.class.getDeclaredMethod("dispatchTouchEvent",android.view.MotionEvent.class);
+                hook(viewDispatch).intercept(chain->{
+                    try{AutoOriginalImage.viewTouch((ViewGroup)chain.getThisObject(),(android.view.MotionEvent)chain.getArg(0));}catch(Throwable ignored){}
+                    return chain.proceed();
+                });
+                Log.i(AutoOriginalImage.TAG,"ORIGINAL_VIEW_VIEW_TOUCH_HOOK_OK");
+            }catch(Throwable t){Log.w(AutoOriginalImage.TAG,"ORIGINAL_VIEW_VIEW_TOUCH_HOOK_FAILED kind="+t.getClass().getSimpleName());}
+            try{
+                Method visibility=View.class.getDeclaredMethod("setVisibility",int.class);
+                hook(visibility).intercept(chain->{
+                    Object result=chain.proceed();
+                    try{AutoOriginalImage.buttonVisibility((View)chain.getThisObject());}catch(Throwable ignored){}
+                    return result;
+                });
+                Log.i(AutoOriginalImage.TAG,"ORIGINAL_VIEW_VISIBILITY_HOOK_OK");
+            }catch(Throwable t){Log.w(AutoOriginalImage.TAG,"ORIGINAL_VIEW_VISIBILITY_HOOK_FAILED kind="+t.getClass().getSimpleName());}
+            hook(pause).intercept(chain->{
+                try{AutoOriginalImage.pause((Activity)chain.getArg(0));}catch(Throwable ignored){}
+                return chain.proceed();
+            });
+            hook(resume).intercept(chain->{
+                Object result=chain.proceed();
+                try{AutoOriginalImage.observeResume((Activity)chain.getArg(0),"instrumentation");}catch(Throwable t){Log.w(AutoOriginalImage.TAG,"ORIGINAL_VIEW_RESUME_FAILED kind="+t.getClass().getSimpleName());}
+                return result;
+            });
+            // Existing versioned UI features successfully use this lifecycle entry.
+            try{
+                Method postResume=Activity.class.getDeclaredMethod("onPostResume");
+                hook(postResume).intercept(chain->{
+                    Object result=chain.proceed();
+                    try{AutoOriginalImage.observeResume((Activity)chain.getThisObject(),"postResume");}catch(Throwable ignored){}
+                    return result;
+                });
+                Log.i(AutoOriginalImage.TAG,"ORIGINAL_VIEW_POST_RESUME_HOOK_OK");
+            }catch(Throwable t){Log.w(AutoOriginalImage.TAG,"ORIGINAL_VIEW_POST_RESUME_HOOK_FAILED kind="+t.getClass().getSimpleName());}
+            try{
+                Method click=View.class.getDeclaredMethod("performClick");
+                hook(click).intercept(chain->{
+                    try{AutoOriginalImage.observeManualClick((View)chain.getThisObject());}catch(Throwable ignored){}
+                    return chain.proceed();
+                });
+                Log.i(AutoOriginalImage.TAG,"ORIGINAL_VIEW_ACTION_PROBE_OK");
+            }catch(Throwable t){Log.w(AutoOriginalImage.TAG,"ORIGINAL_VIEW_ACTION_PROBE_FAILED kind="+t.getClass().getSimpleName());}
+            autoOriginalImageInstalled=true;
+            Log.i(AutoOriginalImage.TAG,"ORIGINAL_VIEW_HOOK_OK mode=verified_pager_first touchHooks="+dispatches.size());
+        }catch(Throwable t){Log.w(AutoOriginalImage.TAG,"ORIGINAL_VIEW_HOOK_FAILED kind="+t.getClass().getSimpleName());}
+    }
+
+    private boolean favoriteProbeInstalled;
+    /** Favorite forwarding: exact Play/CN build, explicit opt-in and verified native playback. */
+    private void installFavoriteVoiceProbe(WeChatCompatibility.Adapter adapter, ClassLoader loader) {
+        FavoriteVoiceMapping mapping=FavoriteVoiceMapping.forAdapter(adapter);
+        if(favoriteProbeInstalled||mapping==null)return;
+        try {
+            boolean enabled=FavoriteVoiceProbe.enabled(remotePreferences);
+            Log.i(FavoriteVoiceProbe.TAG,"FAV_CONFIG enabled="+enabled+" adapter="+adapter.name());
+            if(!enabled)return;
+            Class<?> listener=Class.forName(FavoriteVoiceProbe.CLICK,false,loader);
+            Method click=listener.getDeclaredMethod("onClick",View.class);
+            if(click.getReturnType()!=void.class||java.lang.reflect.Modifier.isStatic(click.getModifiers()))throw new IllegalStateException("click_signature");
+            // CN candidate name is not evidence: require exact signature and actual successful play.
+            boolean playerReady=false;
+            try{
+                Class<?> controller=Class.forName(mapping.playerCandidate,false,loader);
+                Method play=null;
+                for(Class<?> c=controller;c!=null&&c!=Object.class;c=c.getSuperclass())try{play=c.getDeclaredMethod("t",String.class,boolean.class,boolean.class,int.class);break;}catch(NoSuchMethodException ignored){}
+                if(play==null||play.getReturnType()!=boolean.class||java.lang.reflect.Modifier.isStatic(play.getModifiers())||java.lang.reflect.Modifier.isAbstract(play.getModifiers())||java.lang.reflect.Modifier.isNative(play.getModifiers()))throw new IllegalStateException("player_signature");
+                hook(play).intercept(chain->{Object result=chain.proceed();try{FavoriteVoiceProbe.played(chain.getThisObject(),controller,chain.getArg(0),result);}catch(Throwable ignored){}return result;});
+                playerReady=true;
+                Log.i(FavoriteVoiceProbe.TAG,"FAV_PLAYER_HOOK_OK candidate="+mapping.playerCandidate);
+            }catch(Throwable t){
+                Log.w(FavoriteVoiceProbe.TAG,"FAV_PLAYER_HOOK_UNAVAILABLE candidate="+mapping.playerCandidate+" kind="+t.getClass().getSimpleName());
+                if(!mapping.domestic)return;
+                // Existing native chat playback discovery can supply the exact runtime controller.
+                // Without a matching success callback, the favorite menu cannot send anything.
+            }
+            FavoriteVoiceProbe.configure(mapping);
+            hook(click).intercept(chain->{try{FavoriteVoiceProbe.clicked(chain.getThisObject(),(View)chain.getArg(0));}catch(Throwable ignored){}return chain.proceed();});
+            Method resume=Instrumentation.class.getDeclaredMethod("callActivityOnResume",Activity.class);
+            hook(resume).intercept(chain->{Object result=chain.proceed();try{FavoriteVoiceProbe.resume((Activity)chain.getArg(0));}catch(Throwable ignored){}return result;});
+            Method post=Activity.class.getDeclaredMethod("onPostResume");
+            hook(post).intercept(chain->{Object result=chain.proceed();try{FavoriteVoiceProbe.resume((Activity)chain.getThisObject());}catch(Throwable ignored){}return result;});
+            favoriteProbeInstalled=true;
+            Log.i(FavoriteVoiceProbe.TAG,"FAV_HOOK_OK mode=play_required candidateReady="+playerReady);
+        }catch(Throwable t){Log.w(FavoriteVoiceProbe.TAG,"FAV_HOOK_FAILED kind="+t.getClass().getSimpleName());}
+    }
+
+    private boolean chatUiDiscoveryInstalled;
+    /** Temporary read-only discovery for PLAY_8080 only; no other build is changed. */
     private final OriginalImageHook originalImageHook = new OriginalImageHook();
     private volatile boolean[] enabledFeatures = HideSettings.DEFAULTS.clone();
 
@@ -146,9 +547,21 @@ public final class ZilinModule extends XposedModule {
                     + " process=" + android.app.Application.getProcessName());
             WeChatCompatibility.Route route = WeChatCompatibility.routeFor(compatAdapter);
             if(diagnostics!=null){diagnostics.fingerprint=fingerprint;diagnostics.adapter=compatAdapter.name();diagnostics.route=route.name();diagnostics.routeState=route==WeChatCompatibility.Route.BLOCKED?"unvalidated_build":"allowed";}
+            if (route != WeChatCompatibility.Route.BLOCKED
+                    && WECHAT.equals(android.app.Application.getProcessName())) {
+                ChatBuildMapping.select(compatAdapter);
+                installCompactDeviceLogin(compatAdapter);
+                installChatTimestamp(compatAdapter, param.getClassLoader());
+                installAvatarDoubleTap(compatAdapter, param.getClassLoader());
+                installRoundedAvatar(compatAdapter, param.getClassLoader());
+                installSwipeQuote(compatAdapter, param.getClassLoader());
+                installAutoOriginalImage(compatAdapter, param.getClassLoader());
+                installVoiceSave(compatAdapter, param.getClassLoader());
+                installFavoriteVoiceProbe(compatAdapter, param.getClassLoader());
+            }
             if (route == WeChatCompatibility.Route.OEM_3220_VERSIONED) {
                 if (WECHAT.equals(android.app.Application.getProcessName())) {
-                    Log.i(TAG, "COMPAT_HOOK_GATE status=allowed route=OEM_3220_VERSIONED adapter=OEM_8080 process=main release=4.1.0");
+                    Log.i(TAG, "COMPAT_HOOK_GATE status=allowed route=OEM_3220_VERSIONED adapter=OEM_8080 process=main");
                     installCnVersionedHooks(param.getClassLoader(), compatAdapter);
                 } else Log.i(TAG, "COMPAT_HOOK_GATE status=blocked route=OEM_3220_VERSIONED reason=non_main_process");
                 return;
@@ -416,7 +829,6 @@ public final class ZilinModule extends XposedModule {
                 return result;
             });
             diagnosticLog(Log.INFO,TAG, "HOOK_OK Activity.onPostResume");
-            Log.i("ZilinChatProbe", "PHASE1B_HOOK_OK");
         } catch (Throwable t) {
             diagnosticLog(Log.ERROR,TAG, "HOOK_FAILED Activity.onPostResume", t);
             if(diagnostics!=null)diagnostics.routeState="route_error";
@@ -503,19 +915,21 @@ public final class ZilinModule extends XposedModule {
         if (VoiceCompatibility.select(adapter)) try {
             VoiceCompatibility voice=VoiceCompatibility.current();
             boolean wantForward=WeChatCompatibility.allowsVersionedBusiness(adapter,WeChatCompatibility.BusinessFeature.VOICE_FORWARD) && VoiceForwardSettings.enabled(remotePreferences);
+            boolean wantFavorite=FavoriteVoiceMapping.forAdapter(adapter)!=null && favoriteProbeInstalled && FavoriteVoiceProbe.enabled(remotePreferences);
             boolean wantSpoof=WeChatCompatibility.allowsVersionedBusiness(adapter,WeChatCompatibility.BusinessFeature.VOICE_DURATION) && VoiceDurationSpoofSettings.enabled(remotePreferences);
             int seconds=wantSpoof?VoiceDurationSpoofSettings.seconds(remotePreferences):0;
             boolean durationReady=false;
-            if ((wantForward||wantSpoof) && validateVoiceDuration(loader,voice)) {
+            if ((wantForward||wantFavorite||wantSpoof) && validateVoiceDuration(loader,voice)) {
                 durationReady=installVoiceDurationSpoofHooks(loader,seconds);
             }
             diagnosticLog(Log.INFO,TAG,"COMPAT_FEATURE id=VOICE_DURATION state="+(durationReady?(wantSpoof?"preflight_ready":"relay_only"):"disabled_or_unavailable"));
-            if (wantForward && durationReady && validateVoiceForward(loader,voice)) {
+            if ((wantForward||wantFavorite) && durationReady && validateVoiceForward(loader,voice)) {
                 VoiceRelayNativeForward.init(loader);
                 VoiceRelayNativeForward.configureDurationSpoof(wantSpoof);
                 installVoiceNativeForwardHooks(loader);
-                voiceForward=installVoiceForwardHooks(loader);
+                voiceForward=installVoiceForwardHooks(loader,wantForward);
             }
+            if(wantFavorite)FavoriteVoiceProbe.ready(voiceForward);
             diagnosticLog(Log.INFO,TAG,"COMPAT_FEATURE id=VOICE_FORWARD state="+(voiceForward?"preflight_ready":"disabled_or_unavailable"));
         } catch(Throwable t) { Log.w(TAG,"COMPAT_VOICE_GATE status=failed kind="+t.getClass().getSimpleName()); }
         final AntiRevokeCompatibility recallMapping=AntiRevokeCompatibility.forAdapter(adapter);
@@ -924,18 +1338,20 @@ public final class ZilinModule extends XposedModule {
         if (VoiceCompatibility.select(adapter)) try {
             VoiceCompatibility voice=VoiceCompatibility.current();
             boolean wantForward=WeChatCompatibility.allowsVersionedBusiness(adapter,WeChatCompatibility.BusinessFeature.VOICE_FORWARD) && VoiceForwardSettings.enabled(remotePreferences);
+            boolean wantFavorite=FavoriteVoiceMapping.forAdapter(adapter)!=null && favoriteProbeInstalled && FavoriteVoiceProbe.enabled(remotePreferences);
             boolean wantSpoof=WeChatCompatibility.allowsVersionedBusiness(adapter,WeChatCompatibility.BusinessFeature.VOICE_DURATION) && VoiceDurationSpoofSettings.enabled(remotePreferences);
             int seconds=wantSpoof?VoiceDurationSpoofSettings.seconds(remotePreferences):0;
             boolean durationReady=false;
-            if ((wantForward||wantSpoof) && validateVoiceDuration(loader,voice)) {
+            if ((wantForward||wantFavorite||wantSpoof) && validateVoiceDuration(loader,voice)) {
                 durationReady=installVoiceDurationSpoofHooks(loader,seconds);
             }
             diagnosticLog(Log.INFO,TAG,"COMPAT_FEATURE id=VOICE_DURATION state="+(durationReady?(wantSpoof?"preflight_ready":"relay_only"):"disabled_or_unavailable"));
-            if (wantForward && durationReady && validateVoiceForward(loader,voice)) {
+            if ((wantForward||wantFavorite) && durationReady && validateVoiceForward(loader,voice)) {
                 VoiceRelayNativeForward.init(loader);
                 VoiceRelayNativeForward.configureDurationSpoof(wantSpoof);
                 installVoiceNativeForwardHooks(loader);
-                voiceForward=installVoiceForwardHooks(loader);
+                voiceForward=installVoiceForwardHooks(loader,wantForward);
+                if(wantFavorite)FavoriteVoiceProbe.ready(voiceForward);
             }
             diagnosticLog(Log.INFO,TAG,"COMPAT_FEATURE id=VOICE_FORWARD state="+(voiceForward?"preflight_ready":"disabled_or_unavailable"));
         } catch(Throwable t) { Log.w(TAG,"COMPAT_VOICE_GATE status=failed kind="+t.getClass().getSimpleName()); }
@@ -2057,7 +2473,7 @@ public final class ZilinModule extends XposedModule {
         // The original chat Activity may override onActivityResult. Hook the
         // actual class methods (plus base) so both modern and legacy dispatch work.
         for(String name:new String[]{"com.tencent.mm.ui.chatting.ChattingUI",
-                "com.tencent.mm.ui.LauncherUI"}) {
+                "com.tencent.mm.ui.LauncherUI", FavoriteVoiceProbe.DETAIL}) {
             try {
                 Class<?> c=Class.forName(name,false,loader);
                 for(Method m:c.getDeclaredMethods()) {
@@ -2082,11 +2498,36 @@ public final class ZilinModule extends XposedModule {
     // WeChat 8.0.79 production voice flow: user selection, native picker,
     // genuine xm.y0 recording and a one-shot SILK replacement at nk0.x#E.
     private static long lastLongPress;
+    private boolean voiceSaveOn,voiceForwardMenuOn,voiceMenuInstalled,voicePlaybackInstalled;
+    private java.lang.ref.WeakReference<Object> voiceSaveSelection=new java.lang.ref.WeakReference<>(null);
+    private final ThreadLocal<Boolean> voicePressing=new ThreadLocal<>();
+    private void installVoiceSave(WeChatCompatibility.Adapter adapter,ClassLoader loader){
+        if(!VoiceCompatibility.supportsLocalAudio(adapter))return;
+        try{
+            voiceSaveOn=VoiceSave.enabled(remotePreferences);
+            Log.i(VoiceSave.TAG,"VOICE_SAVE_CONFIG enabled="+voiceSaveOn+" adapter="+adapter.name());
+            if(!voiceSaveOn)return;
+            if(!VoiceCompatibility.select(adapter)) {voiceSaveOn=false;return;}
+            installVoicePlaybackHooks(loader);
+            installVoiceMenus();
+            Log.i(VoiceSave.TAG,"VOICE_SAVE_HOOK_OK mode=shared_voice_menu");
+        }catch(Throwable t){voiceSaveOn=false;Log.w(VoiceSave.TAG,"VOICE_SAVE_HOOK_FAILED kind="+t.getClass().getSimpleName());}
+    }
+    private void installVoiceMenus(){
+        if(voiceMenuInstalled)return;voiceMenuInstalled=true;
+        installVoiceLongPress(new Class<?>[0]);
+        installVoiceLongPress(new Class<?>[]{float.class,float.class});
+        installVoicePopup("showAtLocation",new Class<?>[]{View.class,int.class,int.class,int.class});
+        installVoicePopup("showAsDropDown",new Class<?>[]{View.class});
+        installVoicePopup("showAsDropDown",new Class<?>[]{View.class,int.class,int.class});
+        installVoicePopup("showAsDropDown",new Class<?>[]{View.class,int.class,int.class,int.class});
+    }
     private final ThreadLocal<Boolean> voicePopupShowing = new ThreadLocal<>();
     private final java.util.Set<String> audioPathsHooked = new java.util.HashSet<>();
     private final ThreadLocal<Object> playbackMessage = new ThreadLocal<>();
 
-    private boolean installVoiceForwardHooks(ClassLoader loader) {
+    private boolean installVoiceForwardHooks(ClassLoader loader) {return installVoiceForwardHooks(loader,true);}
+    private boolean installVoiceForwardHooks(ClassLoader loader,boolean chatMenu) {
         boolean recording=installVoiceRecordingHooks(loader);
         boolean state=installVoiceStateHook(loader);
         boolean upload=installVoiceUploadHook(loader);
@@ -2094,12 +2535,8 @@ public final class ZilinModule extends XposedModule {
             Log.w(TAG,"VOICE_FORWARD_GATE status=blocked reason=critical_hook_missing"); return false;
         }
         installVoicePlaybackHooks(loader);
-        installVoiceLongPress(new Class<?>[0]);
-        installVoiceLongPress(new Class<?>[]{float.class, float.class});
-        installVoicePopup("showAtLocation", new Class<?>[]{View.class, int.class, int.class, int.class});
-        installVoicePopup("showAsDropDown", new Class<?>[]{View.class});
-        installVoicePopup("showAsDropDown", new Class<?>[]{View.class, int.class, int.class});
-        installVoicePopup("showAsDropDown", new Class<?>[]{View.class, int.class, int.class, int.class});
+        voiceForwardMenuOn=chatMenu;
+        if(chatMenu)installVoiceMenus();
         Log.i(TAG, "VOICE_FORWARD_HOOKS_INSTALLED");
         return true;
     }
@@ -2187,6 +2624,7 @@ public final class ZilinModule extends XposedModule {
 
     /** Bind native playback x(path) to the selected message without probing other media. */
     private void installVoicePlaybackHooks(ClassLoader loader) {
+        if(voicePlaybackInstalled)return;
         try {
             Class<?> cls = Class.forName("com.tencent.mm.ui.chatting.x0", false, loader);
             Class<?> e9 = Class.forName(VoiceCompatibility.current().message, false, loader);
@@ -2197,6 +2635,7 @@ public final class ZilinModule extends XposedModule {
                 try { return chain.proceed(); }
                 finally { playbackMessage.remove(); }
             });
+            voicePlaybackInstalled=true;
             Log.i(TAG, "VOICE_PLAYBACK_HOOK_OK");
         } catch (Throwable t) {
             Log.w(TAG, "VOICE_PLAYBACK_HOOK_UNAVAILABLE " + t.getClass().getSimpleName());
@@ -2207,7 +2646,8 @@ public final class ZilinModule extends XposedModule {
         if (player == null) return;
         Object controller = getDeclaredFieldSafe(player, "i");
         if (controller == null) return;
-        for (Class<?> cls = controller.getClass(); cls != null && cls != Object.class; cls=cls.getSuperclass()) {
+        final Class<?> observedController=controller.getClass();
+        for (Class<?> cls = observedController; cls != null && cls != Object.class; cls=cls.getSuperclass()) {
             for (Method m : cls.getDeclaredMethods()) {
                 Class<?>[] p = m.getParameterTypes();
                 if (!m.getName().equals(VoiceCompatibility.current().playbackPath) || p.length != 4 || p[0] != String.class || p[1] != boolean.class || p[2] != boolean.class || p[3] != int.class || m.getReturnType() != boolean.class
@@ -2221,9 +2661,14 @@ public final class ZilinModule extends XposedModule {
                             VoiceSourceFileBridgeProbe.playback(
                                     playbackMessage.get(), chain.getArg(0), VoiceMessageProbe.selectedVoiceMessage());
                         } catch (Throwable ignored) { }
-                        return chain.proceed();
+                        Object result=chain.proceed();
+                        if(favoriteProbeInstalled&&FavoriteVoiceProbe.domestic()&&playbackMessage.get()==null){
+                            try{FavoriteVoiceProbe.played(chain.getThisObject(),observedController,chain.getArg(0),result);}catch(Throwable ignored){}
+                        }
+                        return result;
                     });
                     Log.i(TAG, "VOICE_PLAYBACK_PATH_HOOK_OK");
+                    if(favoriteProbeInstalled&&FavoriteVoiceProbe.domestic())Log.i(FavoriteVoiceProbe.TAG,"FAV_CN_CHAT_CONTROLLER class="+observedController.getName());
                 } catch (Throwable t) {
                     audioPathsHooked.remove(key);
                     Log.w(TAG, "VOICE_PLAYBACK_PATH_HOOK_SKIPPED " + t.getClass().getSimpleName());
@@ -2237,13 +2682,24 @@ public final class ZilinModule extends XposedModule {
             Method m = View.class.getDeclaredMethod("performLongClick", args);
             hook(m).intercept(chain -> {
                 View view = chain.getThisObject() instanceof View ? (View)chain.getThisObject() : null;
-                long now = SystemClock.uptimeMillis();
-                if (view != null && now - lastLongPress > 350) {
-                    lastLongPress = now;
-                    try { VoiceMessageProbe.onLongPress(view); }
-                    catch (Throwable ignored) { }
+                if(!voiceSaveOn){
+                    long now=SystemClock.uptimeMillis();
+                    if(view!=null && now-lastLongPress>350){lastLongPress=now;try{VoiceMessageProbe.onLongPress(view);}catch(Throwable ignored){}}
+                    return chain.proceed();
                 }
-                return chain.proceed();
+                if(Boolean.TRUE.equals(voicePressing.get()))return chain.proceed();
+                voicePressing.set(true);
+                try {
+                    if(view!=null){
+                        lastLongPress=SystemClock.uptimeMillis();voiceSaveSelection.clear();
+                        try{
+                            VoiceMessageProbe.onLongPress(view);
+                            if(voiceSaveOn && !SwipeQuote.nativeQuotePending() && VoiceSave.chatTarget(view))
+                                voiceSaveSelection=new java.lang.ref.WeakReference<>(VoiceMessageProbe.selectedVoiceMessage());
+                        }catch(Throwable ignored){}
+                    }
+                    return chain.proceed();
+                }finally{voicePressing.remove();}
             });
         } catch (Throwable t) { Log.w(TAG, "VOICE_LONG_PRESS_HOOK_SKIPPED " + t.getClass().getSimpleName()); }
     }
@@ -2258,20 +2714,22 @@ public final class ZilinModule extends XposedModule {
                 try {
                     PopupWindow popup = (PopupWindow)chain.getThisObject();
                     Object selected = null;
+                    Object saveSelected = null;
                     try {
                         if (lastLongPress > 0 && SystemClock.uptimeMillis() - lastLongPress < 3000L)
                             selected = VoiceMessageProbe.selectedVoiceMessage();
+                        if(voiceSaveOn && selected!=null && selected==voiceSaveSelection.get() && !SwipeQuote.nativeQuotePending())saveSelected=selected;
                         View root = popup.getContentView();
                         if (VoiceForwardMenu.matches(root))
-                            VoiceForwardMenu.prepare(root,popup,selected,"before_show");
+                            VoiceForwardMenu.prepare(root,popup,selected,"before_show",voiceForwardMenuOn,saveSelected);
                     } catch (Throwable ignored) { }
                     Object result = chain.proceed();
                     try {
                         // Synchronous fallback, still before the UI thread draws the popup.
                         View root = popup.getContentView();
                         if (VoiceForwardMenu.matches(root)) {
-                            if (!VoiceForwardMenu.prepare(root,popup,selected,"after_show_sync") && selected != null)
-                                VoiceForwardMenu.beforeFirstDraw(root,popup,selected);
+                            if (!VoiceForwardMenu.prepare(root,popup,selected,"after_show_sync",voiceForwardMenuOn,saveSelected) && selected != null)
+                                VoiceForwardMenu.beforeFirstDraw(root,popup,selected,voiceForwardMenuOn,saveSelected);
                         }
                     } catch (Throwable t) { Log.w(TAG,"VOICE_FORWARD_MENU_TIMING_FAILED kind="+t.getClass().getSimpleName()); }
                     return result;

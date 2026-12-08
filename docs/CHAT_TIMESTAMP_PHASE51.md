@@ -1,0 +1,5 @@
+# Phase 5.1 — timestamp under avatar (86)
+
+Baseline Phase 5 (85), PLAY_8080 only. The prior log confirms time extraction for text, voice and images, both directions. Use the actual avatar View geometry to draw a small timestamp via row overlay; no reparenting, no separate interaction target. Native centered time is suppressed only for verified rows. Content minimum height reserves space without stretching tall bubbles. Previous dates use a separate line. Native time color follows theme. On native adapter rebind, remove overlay and restore minimum height and visibility. The setting remains opt-in and restart-based.
+
+Test both sides in direct and group chat, short text, picture, voice, file, video, historical dates, consecutive messages, scrolling, dark mode, selection, quote, off/restart. Verify `TIME_HOOK_OK mode=avatar_below`, `TIME_APPLIED`, `TIME_LAYOUT_OK`; send screenshots if text is clipped, too small or misplaced. `TIME_SKIP` means native fallback. `TIME_LAYOUT_SHORT` indicates insufficient height. No message text or timestamp values are logged. No network changes. Android build and device testing pending.

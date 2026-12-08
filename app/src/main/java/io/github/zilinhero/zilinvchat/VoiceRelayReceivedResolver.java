@@ -32,10 +32,17 @@ final class VoiceRelayReceivedResolver {
         if(!(val instanceof String))return null;
         String key=((String)val).trim();
         if(key.length()<6 || key.length()>180 || key.contains("..") || key.contains("/"))return null;
+        return resolveKey(context,key,false,-1);
+    }
+    static File resolveForSave(Context context,String key,int durationMs){
+        if(context==null||!VoiceSaveRules.validKey(key))return null;
+        return resolveKey(context,key,true,durationMs);
+    }
+    private static File resolveKey(Context context,String key,boolean exact,int durationMs){
         long deadline=System.nanoTime()+DEADLINE_MS*1_000_000L;
         try {
             File direct=new File(key);
-            if(direct.isAbsolute() && matchesFile(direct,key))return direct;
+            if(direct.isAbsolute() && matchesFile(direct,key,exact,durationMs))return direct;
             File app=context.getFilesDir().getParentFile();
             if(app==null)return null;
             Set<String> seen=new HashSet<>();
@@ -47,7 +54,7 @@ final class VoiceRelayReceivedResolver {
             // Discover voice2 directories, not arbitrary private data files.
             int[] budget={MAX_ENTRIES};
             for(File root:roots) {
-                File f=scan(root,key,0,false,deadline,budget,seen);
+                File f=scan(root,key,0,false,deadline,budget,seen,exact,durationMs);
                 if(f!=null){Log.i(TAG,"VOICE_NATIVE_SOURCE status=resolved_by_storage_key");return f;}
                 if(System.nanoTime()>deadline || budget[0]<=0)break;
             }
@@ -57,7 +64,7 @@ final class VoiceRelayReceivedResolver {
     }
 
     private static File scan(File dir,String key,int depth,boolean voiceTree,long deadline,
-                             int[] budget,Set<String> seen) {
+                             int[] budget,Set<String> seen,boolean exact,int durationMs) {
         if(dir==null || !dir.isDirectory() || depth>9 || budget[0]<=0 || System.nanoTime()>deadline)return null;
         String name=dir.getName().toLowerCase(java.util.Locale.ROOT);
         boolean insideVoice=voiceTree || name.equals("voice") || name.equals("voice2")
@@ -70,7 +77,7 @@ final class VoiceRelayReceivedResolver {
         for(File child:children) {
             if(--budget[0]<=0 || System.nanoTime()>deadline)return null;
             if(child.isFile()) {
-                if(insideVoice && matchesFile(child,key))return child;
+                if(insideVoice && matchesFile(child,key,exact,durationMs))return child;
             } else if(child.isDirectory()) {
                 if(!insideVoice && depth<=4) {
                     String n=child.getName();
@@ -80,17 +87,23 @@ final class VoiceRelayReceivedResolver {
                     if(!(low.startsWith("voice") || low.equals("micromsg")
                             || n.matches("[0-9a-fA-F]{32}") || low.equals("files"))) continue;
                 }
-                File found=scan(child,key,depth+1,insideVoice,deadline,budget,seen);
+                File found=scan(child,key,depth+1,insideVoice,deadline,budget,seen,exact,durationMs);
                 if(found!=null)return found;
             }
         }
         return null;
     }
 
-    private static boolean matchesFile(File file,String key) {
+    private static boolean matchesFile(File file,String key,boolean exact,int durationMs) {
         try {
             if(!file.isFile() || !file.canRead() || file.length()<16 || file.length()>8_388_608L)return false;
             String name=file.getName();
+            if(exact){
+                if(!VoiceSaveRules.matchesName(name,key))return false;
+                String codec=VoiceLocalFormat.detect(file,durationMs);
+                if(codec==null){Log.i(TAG,"VOICE_SOURCE_STORAGE_REJECT "+VoiceLocalFormat.summary(file,durationMs));}
+                return codec!=null;
+            }
             if(!name.toLowerCase(java.util.Locale.ROOT).endsWith(".amr") || !name.contains(key))return false;
             byte[] buf=new byte[HEADER.length];
             try(FileInputStream in=new FileInputStream(file)) {

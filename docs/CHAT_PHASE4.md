@@ -1,0 +1,5 @@
+# v4.2.0-chat-phase4 (82)
+
+Baseline: accepted device-phase3 (81). The compact device implementation is unchanged. New features are gated to exact PLAY_8080 build (Play 8.0.80/3202) and other builds retain all previously supported features. This diagnostic step does not implement message appearance or gesture changes.
+
+Enable 聊天增强 → 聊天界面定位测试 and restart WeChat. `adb logcat -v time -s ZilinVchat:I ZilinChatProbe:I ZilinDeviceLogin:I`. Open a test direct chat and group chat with text and image/voice messages, scroll to a collapsed long message, long press an ordinary message and open its native quote menu; dismiss or cancel quote (no need to send). The probe logs view types, IDs, size, tag classes, coarse text length buckets and allowlisted native UI action roles, never arbitrary displayed text, message data, or contact identifiers. The listener class lookup is best effort. Disable the probe after collection. Other build adaptation deferred. Android build and real-device validation pending.

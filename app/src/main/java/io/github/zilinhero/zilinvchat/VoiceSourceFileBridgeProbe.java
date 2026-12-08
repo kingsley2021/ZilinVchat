@@ -11,6 +11,7 @@ final class VoiceSourceFileBridgeProbe {
     private static String outgoingPath;
     private static long lastPlayedId = -1;
     private static String lastPlayedPath;
+    private static String lastPlayedKey;
     private static boolean linked;
     private VoiceSourceFileBridgeProbe() { }
 
@@ -28,7 +29,8 @@ final class VoiceSourceFileBridgeProbe {
         }
         Object id = field(message,"field_msgId");
         if (id instanceof Number && ((Number)id).longValue()>0
-                && ((Number)id).longValue()==lastPlayedId && lastPlayedPath!=null) {
+                && ((Number)id).longValue()==lastPlayedId && lastPlayedPath!=null
+                && java.util.Objects.equals(lastPlayedKey,field(message,"field_imgPath"))) {
             incomingPath = lastPlayedPath;
             linked = true;
         }
@@ -43,6 +45,7 @@ final class VoiceSourceFileBridgeProbe {
         if (id instanceof Number && ((Number)id).longValue()>0) {
             lastPlayedId = ((Number)id).longValue();
             lastPlayedPath = file.getAbsolutePath();
+            Object key=field(message,"field_imgPath");lastPlayedKey=key instanceof String?(String)key:null;
         }
         Object target=selected.get();
         if (target!=null && (target==message || sameMsgId(target,message))) {
@@ -76,7 +79,8 @@ final class VoiceSourceFileBridgeProbe {
     private static boolean sameMsgId(Object a,Object b) {
         Object x=field(a,"field_msgId"), y=field(b,"field_msgId");
         return x instanceof Number && y instanceof Number && ((Number)x).longValue()>0
-                && ((Number)x).longValue()==((Number)y).longValue();
+                && ((Number)x).longValue()==((Number)y).longValue()
+                && java.util.Objects.equals(field(a,"field_imgPath"),field(b,"field_imgPath"));
     }
     private static Object field(Object object,String name) {
         if(object==null)return null;

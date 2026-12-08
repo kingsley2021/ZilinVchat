@@ -13,6 +13,8 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 /**
  * One-tap batch mark-read through WeChat's OWN storage.l4.b0(String).
@@ -255,12 +257,34 @@ final class NativeReadAll {
             // Poll for a bounded interval rather than clearing host UI text by hand.
             int remaining = -1;
             boolean upstreamVerified = aggregate == null;
+            int reconcileAttempts=0, consecutiveOfficialOnly=0;
             for (int attempt = 0; attempt < (aggregate == null ? 6 : 12); attempt++) {
                 try {
                     Thread.sleep(attempt == 0 ? 750L : 650L);
                     remaining = ReadAllAction.countUnread(db);
                     upstreamVerified = aggregate == null || aggregate.verifyUpstream();
                     if (remaining == 0 && upstreamVerified) break;
+                    // Only retry the known Play official root, originally selected by
+                    // the user's click. Require two consecutive empty-upstream samples
+                    // and no other unread rows. Recheck again just before native save.
+                    if(aggregate instanceof PlayAggregateRead && keys.contains("officialaccounts") && remaining>0){
+                        List<String> residual=readKeys(db);
+                        boolean officialOnly=ReadAllResidualRules.officialOnly(remaining,residual,upstreamVerified);
+                        Log.i(TAG,"READ_ALL_RESIDUAL official="+residual.contains("officialaccounts")
+                                +" service="+residual.contains("service_officialaccounts")+" rows="+remaining+" upstreamVerified="+upstreamVerified);
+                        consecutiveOfficialOnly=officialOnly?consecutiveOfficialOnly+1:0;
+                        if(consecutiveOfficialOnly>=2 && reconcileAttempts<2 && attempt<10){
+                            reconcileAttempts++;consecutiveOfficialOnly=0;
+                            FutureTask<Boolean> task=new FutureTask<>(()->{
+                                if(!isReady() || activity.isFinishing() || activity.isDestroyed())return false;
+                                if(!ReadAllResidualRules.officialOnly(ReadAllAction.countUnread(db),readKeys(db),true))return false;
+                                return ((PlayAggregateRead)aggregate).reconcileOfficialRoot(storage.get());
+                            });
+                            MAIN.post(task);
+                            try{Log.i(TAG,"READ_AGG_OFFICIAL_RETRY attempt="+reconcileAttempts+" dispatched="+task.get(2,TimeUnit.SECONDS));}
+                            finally{task.cancel(false);}
+                        }
+                    }
                 } catch (Throwable e) {
                     Log.w(TAG, "READ_ALL_NATIVE_VERIFY_QUERY_FAILED type="
                             + unwrap(e).getClass().getSimpleName());

@@ -1,0 +1,5 @@
+# Phase 11.3 (106) — targeted diagnostic
+
+Phase 11.2 found a 152211-byte received voice, first byte 0x23, neither standard SILK nor AMR magic matched. Playback and storage candidates have the same reported size; byte identity has not been verified. Normal SILK works. Do not guess an encoding or bypass the source guard. No changes to saving, decoding, forwarding or menu behavior.
+
+For the previously failing message, save before playback, play manually, save again, then attempt forward. Record VOICE_SOURCE_STORAGE_REJECT / VOICE_SOURCE_FALLBACK, VOICE_FORMAT_META, VOICE_FORMAT_CONTAINER / VOICE_FORMAT_TRACK, VOICE_FORMAT_PLAYBACK / VOICE_FORMAT_PLAYER_FIELD. The signature is a bounded ASCII token beginning with #, not an audio dump. The extractor only inspects rejected exact-key local candidates, at most 12 per process. No paths, identifiers, source audio, or message text are logged. The controller probe logs only class/field names, not field values. No new dependencies. Actual unknown codec support requires further evidence.

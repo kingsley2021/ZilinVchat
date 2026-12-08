@@ -33,7 +33,7 @@ final class ChatListCustomization {
     private final ChatListCompatibility mapping;
     static final String HEIGHT_KEY="chat_row_height_percent", AVATAR_KEY="chat_avatar_size_percent";
 
-    private final boolean divider, pinned, wecom, preview;
+    private final boolean divider, pinned, wecom, preview, roundedAvatar;
     private final int heightPercent, avatarPercent;
     static int percent(SharedPreferences p,String key) {return p==null?100:Math.max(50,Math.min(150,p.getInt(key,100)));}
     private final WeakHashMap<View, State> states = new WeakHashMap<>();
@@ -44,12 +44,13 @@ final class ChatListCustomization {
         if(mapping==null)throw new IllegalArgumentException("Unknown build");
         this.mapping=mapping;
         divider = enabled(p,0); pinned = enabled(p,1); wecom = enabled(p,2); preview=enabled(p,3); heightPercent=percent(p,HEIGHT_KEY); avatarPercent=percent(p,AVATAR_KEY);
+        roundedAvatar=Phase14CnGate.roundedList(mapping.versionCode) && RoundedAvatar.enabled(p);
         Class<?> text = Class.forName("com.tencent.mm.ui.base.NoMeasuredTextView", false, cl);
         getText = text.getMethod("getText");
         setText = text.getMethod("setText", CharSequence.class);
     }
-    boolean active() { return divider || pinned || wecom || preview || heightPercent!=100 || avatarPercent!=100; }
-    String config() { return "divider="+divider+" pinned="+pinned+" wecom="+wecom+" preview="+preview+" height="+heightPercent+" avatar="+avatarPercent; }
+    boolean active() { return divider || pinned || wecom || preview || roundedAvatar || heightPercent!=100 || avatarPercent!=100; }
+    String config() { return "divider="+divider+" pinned="+pinned+" wecom="+wecom+" preview="+preview+" height="+heightPercent+" avatar="+avatarPercent+" roundedAvatar="+roundedAvatar; }
     private final WeakHashMap<View, Boolean> verifiedLists = new WeakHashMap<>();
     boolean target(View parent) {
         if (parent == null || !LIST.equals(parent.getClass().getName()) || parent.getId()!=mapping.list) return false;
@@ -73,6 +74,7 @@ final class ChatListCustomization {
     private void once(String s) { if(reported.size()<40 && reported.add(s)) Log.i(TAG,s); }
     void restore(View v) {
         if (!row(v)) return;
+        if(roundedAvatar)try{RoundedAvatar.restore(v.findViewById(mapping.avatar));}catch(Throwable e){once("ROUND_RESTORE_FAILED "+e.getClass().getSimpleName());}
         State s=states.remove(v);
         if(s==null)return;
         if(s.layout!=null)try {restoreLayout(v,s.layout);}catch(Throwable e){once("RESTORE_LAYOUT_FAILED "+e.getClass().getSimpleName());}
@@ -88,6 +90,7 @@ final class ChatListCustomization {
         if(!row(v))return;
         once("COMPAT_ROW_MATCH versionCode="+mapping.versionCode);
         // A recycled row is restored before the adapter binds it. Avoid stacking changes.
+        if(roundedAvatar)try{RoundedAvatar.listAvatar(v.findViewById(mapping.avatar));}catch(Throwable e){once("ROUND_APPLY_FAILED "+e.getClass().getSimpleName());}
         if(states.containsKey(v))return;
         State s=new State(); states.put(v,s);
         if(divider)try {

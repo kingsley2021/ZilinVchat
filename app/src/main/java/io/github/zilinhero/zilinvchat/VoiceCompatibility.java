@@ -18,10 +18,16 @@ final class VoiceCompatibility {
     }
     // All hooks in a host process share the exact same selected build.
     private static volatile VoiceCompatibility selected=OLD;
+    // CN and OEM share the native transport and local audio mapping after OEM discovery.
+    private static volatile WeChatCompatibility.Adapter selectedAdapter=WeChatCompatibility.Adapter.PLAY_8079;
+    static boolean supportsLocalAudio(WeChatCompatibility.Adapter adapter) {
+        return adapter==WeChatCompatibility.Adapter.PLAY_8080 || adapter==WeChatCompatibility.Adapter.CN_8080 || adapter==WeChatCompatibility.Adapter.OEM_8080;
+    }
+    static boolean localAudioEnabled(){return supportsLocalAudio(selectedAdapter);}
     static synchronized boolean select(WeChatCompatibility.Adapter adapter) {
         VoiceCompatibility mapping=forAdapter(adapter);
         if(mapping==null)return false;
-        selected=mapping;return true;
+        selected=mapping;selectedAdapter=adapter;return true;
     }
     static VoiceCompatibility current(){return selected;}
     String popupRoot(){return versionCode==3220?"ak5.d5":"gl5.d5";}

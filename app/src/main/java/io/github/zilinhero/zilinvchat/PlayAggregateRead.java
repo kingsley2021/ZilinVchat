@@ -73,6 +73,23 @@ final class PlayAggregateRead extends AggregateRead {
 
     boolean verifyUpstream() { return upstream.verify(); }
 
+    /** Reconcile only the verified official root after the host's first dispatch
+     * and an empty native timeline. Never replay the upstream notification routine:
+     * it may publish a stale aggregate snapshot after the initial root save. */
+    boolean reconcileOfficialRoot(Object store) throws ReflectiveOperationException {
+        if(official==null || store==null || !lookup.getDeclaringClass().isInstance(store))return false;
+        // Read the live upstream count again on the UI thread just before the root update.
+        if(!upstream.officialEmpty())return false;
+        Object conv=lookup.invoke(store,OFFICIAL);
+        if(conv==null || !OFFICIAL.equals(username.invoke(conv)))return false;
+        addFlag.invoke(conv,2048);
+        setUnread.invoke(conv,0);setMuted.invoke(conv,0);
+        Object result=save.invoke(store,conv,OFFICIAL);
+        boolean ok=result instanceof Integer && ((Integer)result)>0;
+        android.util.Log.i("ZilinVchat","READ_AGG_OFFICIAL_RECONCILE nativeRootSave="+ok);
+        return ok;
+    }
+
     /** Play root only, on the UI thread after an explicit click. Do not call b0 for these roots.
      * Official: ry.d3#Pj -> p, d2(2048), W.
      * Official retains the Play counterpart of 5A9 path. Service uses onEnterAsync and the

@@ -150,8 +150,8 @@ public final class MainActivity extends Activity {
                 known = a != WeChatCompatibility.Adapter.UNKNOWN;
                 title = "微信 " + pi.versionName + " (" + pi.getLongVersionCode() + ")";
                 summary = oem ? "已匹配 OEM 版 8.0.80" : cn ? "已匹配国内 / 官网版 8.0.80" : known ? "已匹配适配版本" : "尚未适配，增强功能已暂停";
-                details = "本空间" + title + "\n适配器：" + a.name() + "\n" + (oem ? "OEM 3220 指纹已匹配；已开放全部增强功能候选适配，实际 Hook 状态以运行日志为准。" : cn ? "国内 / 官网版 3220 指纹已匹配；已开放对应的界面、媒体、聊天增强、导出及重要会话功能。实际 Hook 状态以运行日志为准。" : known
-                    ? (a.legacyHooksAllowed ? "已匹配 8.0.79；最终真机回归待完成。" : "已匹配 8.0.80；实际 Hook 状态以运行日志为准。")
+                details = "本空间" + title + "\n适配器：" + a.name() + "\n" + (known
+                    ? "构建指纹已匹配；功能支持及实际运行状态以当前适配器和运行日志为准。"
                     : "未知构建：增强 Hook 暂停，原有设置保留。") + "\n\n构建指纹：\n" + fp;
             } catch (Throwable t) {
                 title = "本空间微信无法识别"; summary = "请确认微信已安装"; details = "未能读取本空间微信构建信息，请确认安装后重新打开设置。";
@@ -236,18 +236,28 @@ public final class MainActivity extends Activity {
         dependent(navOn,tune,FloatingNavSettings.KEY);
         LinearLayout list=section("聊天列表");
         for(int i:new int[]{0,1,3,2})toggle(list,ChatListCustomization.TITLES[i],ChatListCustomization.DESCRIPTIONS[i],ChatListCustomization.KEYS[i],ChatListCustomization.enabled(prefs,i));
+        toggle(list,"精简设备登录提示","将设备登录横幅缩减为标题栏图标；重启微信后生效。",DeviceLoginSettings.KEY,DeviceLoginSettings.enabled(prefs));
         LinearLayout listTune=tuning(list);
         addReadAllSlider(listTune,"聊天条目高度","聊天条目高度",ChatListCustomization.HEIGHT_KEY,50,150,ChatListCustomization.percent(prefs,ChatListCustomization.HEIGHT_KEY),"%");
         addReadAllSlider(listTune,"聊天头像大小","聊天头像大小",ChatListCustomization.AVATAR_KEY,50,150,ChatListCustomization.percent(prefs,ChatListCustomization.AVATAR_KEY),"%");
-        reset(listTune,"恢复默认设置",()->{SharedPreferences.Editor ed=prefs.edit();for(String key:ChatListCustomization.KEYS)ed.putBoolean(key,false);ed.putInt(ChatListCustomization.HEIGHT_KEY,100).putInt(ChatListCustomization.AVATAR_KEY,100).apply();resetFeedback();showPage(0);});
+        reset(listTune,"恢复默认设置",()->{SharedPreferences.Editor ed=prefs.edit();for(String key:ChatListCustomization.KEYS)ed.putBoolean(key,false);ed.putBoolean(DeviceLoginSettings.KEY,false);ed.putInt(ChatListCustomization.HEIGHT_KEY,100).putInt(ChatListCustomization.AVATAR_KEY,100).apply();resetFeedback();showPage(0);});
         note(base,"条目高度不足时自动保护头像和文字。");
     }
     private void chat(){
+        LinearLayout messages=section("消息显示");
+        toggle(messages,"每条消息显示准确时间","头像下方显示时间，精确到秒；重启微信后生效。",ChatTimestamp.KEY,ChatTimestamp.enabled(prefs));
+        toggle(messages,"禁用双击拍一拍","阻止聊天头像的连续双击；重启微信后生效。",AvatarDoubleTapGuard.KEY,AvatarDoubleTapGuard.enabled(prefs));
+        toggle(messages,"圆角头像","聊天列表及聊天界面头像显示为圆形；重启微信后生效。",RoundedAvatar.KEY,RoundedAvatar.enabled(prefs));
+        toggle(messages,"左滑消息实现引用","在文字、图片、语音或视频消息同一高度左滑，触发原生引用；重启微信后生效。",SwipeQuote.KEY,SwipeQuote.enabled(prefs));
+        LinearLayout imageView=section("图片查看");
+        toggle(imageView,"自动查看原图","打开聊天图片时自动查看原图，可能增加流量消耗；重启微信后生效。",AutoOriginalImage.KEY,AutoOriginalImage.enabled(prefs));
         LinearLayout image=section("图片发送");
         toggle(image,"默认发送原图","可手动取消原图。",OriginalImageSettings.KEY,OriginalImageSettings.enabled(prefs));
         toggle(image,"突破九图限制","实际发送上限以微信处理能力为准。",GalleryLimitSettings.KEY,GalleryLimitSettings.enabled(prefs));
         LinearLayout voice=section("语音消息");
         toggle(voice,"启用语音转发","长按语音 → 转发 → 选择好友。",VoiceForwardSettings.KEY,VoiceForwardSettings.enabled(prefs));
+        toggle(voice,"保存语音文件","长按语音 → 保存，WAV 音频保存至 Download/ZilinVchat/Voice；重启微信后生效。",VoiceSave.KEY,VoiceSave.enabled(prefs));
+        toggle(voice,"收藏语音转发","收藏语音详情页先播放一次，再长按转发；重启微信后生效。",FavoriteVoiceProbe.KEY,FavoriteVoiceProbe.enabled(prefs));
         Switch duration=toggle(voice,"伪装语音时长","仅改变新发送语音的显示时长，不改变实际音频。",VoiceDurationSpoofSettings.KEY_ENABLED,VoiceDurationSpoofSettings.enabled(prefs));
         LinearLayout durationTune=tuning(voice);
         addReadAllSlider(durationTune,"显示时长","语音显示时长",VoiceDurationSpoofSettings.KEY_SECONDS,1,60,VoiceDurationSpoofSettings.seconds(prefs)," 秒");
@@ -316,8 +326,8 @@ public final class MainActivity extends Activity {
     private void about(){
         LinearLayout info=section("应用信息");labels(row(info),"当前版本",RuntimeDiagnostics.VERSION);
         action(info,"兼容性诊断","查看本空间微信构建及最近运行报告",this::compatibilityDialog);
-        labels(row(info),"适配版本","Play 8.0.79 / 8.0.80；国内 / 官网 8.0.80（指定构建）");
-        action(info,"开源协议","MIT",()->external("https://github.com/zilinhero/ZilinVchat/blob/main/LICENSE"));
+        labels(row(info),"适配版本","Play 8.0.79 / 8.0.80；国内 / 官网 / OEM 8.0.80（指定构建）");
+        action(info,"开源协议","MIT / 第三方 Apache-2.0",()->external("https://github.com/zilinhero/ZilinVchat/blob/main/LICENSE"));
         action(info,"GitHub","项目主页",()->external("https://github.com/zilinhero/ZilinVchat"));
         action(info,"Telegram","交流社区",()->external("https://t.me/zilinvchat"));
         action(info,"QQ群","186569587 · 点击复制",this::copyQqGroup);

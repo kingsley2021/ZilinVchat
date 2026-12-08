@@ -25,6 +25,7 @@ import android.widget.Toast;
 final class VoiceForwardMenu {
     private static final String TAG = "ZilinVchat";
     private static final String ITEM_TAG = "zilin_voice_forward_demo";
+    private static final String SAVE_TAG = "zilin_voice_save";
     private VoiceForwardMenu() { }
 
     static boolean matches(View root) {
@@ -32,13 +33,19 @@ final class VoiceForwardMenu {
     }
 
     /** True if there is nothing left to insert, false if native content is not ready. */
-    static boolean prepare(View root, PopupWindow popup, Object selected, String stage) {
+    static boolean prepare(View root, PopupWindow popup, Object selected, String stage, boolean forward, Object saveSelected) {
+        boolean a = !forward || prepareAction(root,popup,selected,stage,false);
+        boolean b = prepareAction(root,popup,saveSelected,stage,true);
+        return a && b;
+    }
+    private static boolean prepareAction(View root, PopupWindow popup, Object selected, String stage, boolean save) {
+        String itemTag=save?SAVE_TAG:ITEM_TAG;
         if (!matches(root)) return false;
         try {
-            View old = root.findViewWithTag(ITEM_TAG);
+            View old = root.findViewWithTag(itemTag);
             if (old != null) {
                 if (selected != null && selected == VoiceMessageProbe.selectedVoiceMessage()) {
-                    bindClick(old, root, popup, selected);
+                    bindClick(old, root, popup, selected,save);
                     return true;
                 }
                 if (old.getParent() instanceof ViewGroup) ((ViewGroup)old.getParent()).removeView(old);
@@ -50,11 +57,11 @@ final class VoiceForwardMenu {
             if (nativeItem == null || !(nativeItem.getParent() instanceof LinearLayout)) return false;
             LinearLayout group = (LinearLayout)nativeItem.getParent();
             // Do not add a second action if this particular voice menu already has a native one.
-            if (findLabel(root, "转发", new int[]{0}) != null) return true;
+            if (!save && findLabel(root, "转发", new int[]{0}) != null) return true;
             ImageView modelIcon = findIcon(nativeItem, new int[]{0});
             Drawable top = favorite.getCompoundDrawables()[1];
             LinearLayout item = new MatchedWidthItem(nativeItem, group);
-            item.setTag(ITEM_TAG);
+            item.setTag(itemTag);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(nativeItem instanceof LinearLayout
                     ? ((LinearLayout)nativeItem).getGravity() : Gravity.CENTER);
@@ -70,10 +77,10 @@ final class VoiceForwardMenu {
             item.setClickable(true);
             item.setEnabled(true);
             item.setFocusable(true);
-            item.setContentDescription("转发语音");
+            item.setContentDescription(save?"保存语音":"转发语音");
 
             TextView title = new TextView(root.getContext());
-            title.setText("转发");
+            title.setText(save?"保存":"转发");
             title.setTextColor(favorite.getTextColors());
             title.setTextSize(TypedValue.COMPLEX_UNIT_PX, favorite.getTextSize());
             title.setTypeface(favorite.getTypeface());
@@ -88,7 +95,7 @@ final class VoiceForwardMenu {
             LinearLayout.LayoutParams titleParams = childParams(favorite, nativeItem,
                     ViewGroup.LayoutParams.WRAP_CONTENT,ViewGroup.LayoutParams.WRAP_CONTENT);
             int color = favorite.getCurrentTextColor();
-            IconResult icon = loadIcon(root, color);
+            IconResult icon = save?new IconResult(new SaveArrow(dp(root,24),color),"local_download"):loadIcon(root, color);
             if (modelIcon == null && top != null) {
                 Rect bounds = top.getBounds();
                 int w = bounds.width() > 0 ? bounds.width() : dp(root,24);
@@ -131,13 +138,13 @@ final class VoiceForwardMenu {
             }
             if (titleParams.gravity == -1) titleParams.gravity = Gravity.CENTER_HORIZONTAL;
             item.addView(title,titleParams);
-            bindClick(item,root,popup,selected);
+            bindClick(item,root,popup,selected,save);
             ViewGroup.LayoutParams source = nativeItem.getLayoutParams();
             LinearLayout.LayoutParams params = source instanceof LinearLayout.LayoutParams
                     ? new LinearLayout.LayoutParams((LinearLayout.LayoutParams)source)
                     : new LinearLayout.LayoutParams(dp(root,65),ViewGroup.LayoutParams.WRAP_CONTENT);
             group.addView(item,group.indexOfChild(nativeItem)+1,params);
-            Log.i(TAG,"VOICE_FORWARD_MENU_READY stage="+stage+" icon="+icon.source
+            Log.i(save?VoiceSave.TAG:TAG,(save?"VOICE_SAVE_MENU_READY stage=":"VOICE_FORWARD_MENU_READY stage=")+stage+" icon="+icon.source
                     +" template="+(modelIcon!=null?"image":top!=null?"compound":"fallback"));
             return true;
         } catch (Throwable t) {
@@ -147,7 +154,7 @@ final class VoiceForwardMenu {
     }
 
     /** Only when synchronous preparation cannot find the native item. No timer or visible retry. */
-    static void beforeFirstDraw(View root,PopupWindow popup,Object selected) {
+    static void beforeFirstDraw(View root,PopupWindow popup,Object selected,boolean forward,Object saveSelected) {
         if (!matches(root) || selected == null) return;
         ViewTreeObserver observer = root.getViewTreeObserver();
         if (!observer.isAlive()) return;
@@ -161,13 +168,13 @@ final class VoiceForwardMenu {
             @Override public boolean onPreDraw() {
                 remove();
                 if (!popup.isShowing() || selected != VoiceMessageProbe.selectedVoiceMessage()) return true;
-                boolean ready = prepare(root,popup,selected,"pre_draw");
+                boolean ready = prepare(root,popup,selected,"pre_draw",forward,saveSelected);
                 if (!ready) {
                     Log.w(TAG,"VOICE_FORWARD_MENU_SKIPPED reason=template_not_ready");
                     return true; // Fail open: never block the native popup.
                 }
                 // The new child needs layout before the first visible frame. Suppress only this frame.
-                return root.findViewWithTag(ITEM_TAG) == null;
+                return root.findViewWithTag(ITEM_TAG) == null && root.findViewWithTag(SAVE_TAG) == null;
             }
             @Override public void onViewAttachedToWindow(View v) { }
             @Override public void onViewDetachedFromWindow(View v) { remove(); }
@@ -177,13 +184,14 @@ final class VoiceForwardMenu {
         observer.addOnPreDrawListener(listener);
     }
 
-    private static void bindClick(View item,View root,PopupWindow popup,Object selected) {
+    private static void bindClick(View item,View root,PopupWindow popup,Object selected,boolean save) {
         item.setOnClickListener(v -> {
             try { popup.dismiss(); } catch (Throwable ignored) { }
             if (selected != VoiceMessageProbe.selectedVoiceMessage()) {
-                Toast.makeText(root.getContext(),"请重新长按语音后转发",Toast.LENGTH_SHORT).show();
+                Toast.makeText(root.getContext(),save?"请重新长按语音后保存":"请重新长按语音后转发",Toast.LENGTH_SHORT).show();
                 return;
             }
+            if(save){ VoiceSave.save(root.getContext(),selected); return; }
             try { VoiceRelayNativeForward.openSelected(root); }
             catch (Throwable t) {
                 Log.w(TAG,"VOICE_FORWARD_MENU_FAILED "+t.getClass().getSimpleName());
@@ -294,6 +302,22 @@ final class VoiceForwardMenu {
             }
         }
         return new IconResult(new ForwardArrow(dp(root,24),color),"local_arrow");
+    }
+    private static final class SaveArrow extends Drawable {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int size;
+        SaveArrow(int size,int color){this.size=size;paint.setColor(color);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);}
+        @Override public void draw(Canvas canvas){
+            Rect b=getBounds();if(b.isEmpty())return;int n=canvas.save();
+            canvas.translate(b.left,b.top);canvas.scale(b.width()/24f,b.height()/24f);
+            canvas.drawLine(12,3,12,15,paint);canvas.drawLine(7,10,12,15,paint);canvas.drawLine(12,15,17,10,paint);
+            Path p=new Path();p.moveTo(4,15);p.lineTo(4,21);p.lineTo(20,21);p.lineTo(20,15);canvas.drawPath(p,paint);canvas.restoreToCount(n);
+        }
+        @Override public int getIntrinsicWidth(){return size;}
+        @Override public int getIntrinsicHeight(){return size;}
+        @Override public void setAlpha(int a){paint.setAlpha(a);invalidateSelf();}
+        @Override public void setColorFilter(ColorFilter c){paint.setColorFilter(c);invalidateSelf();}
+        @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
     }
     /** Monochrome forward arrow when an APK does not expose a named drawable. */
     private static final class ForwardArrow extends Drawable {

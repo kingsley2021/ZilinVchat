@@ -1,0 +1,3 @@
+Local numerical fixes derived from libjitsi (Copyright @ 2015 Atlassian Pty Ltd), Apache License 2.0.
+Upstream: https://github.com/jitsi/libjitsi/tree/6c95bf2236610e0d2c47109a73501b2078963f9f
+Modified by ZilinVchat, 2026: complete correlation Gram matrix and finite residual covariance handling. See docs/VOICE_SILK_PHASE116.md in the source distribution.
