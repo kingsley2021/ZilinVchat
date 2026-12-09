@@ -24,7 +24,7 @@ import android.widget.Toast;
 
 /** Two-level native settings UI; existing preference keys and sync contract are retained. */
 public final class MainActivity extends Activity {
-    private static final String[] PAGES = {"界面美化", "聊天增强", "播放增强", "聊天隐私", "重要会话提醒", "聊天记录导出", "关于 ZilinVchat"};
+    private static final String[] PAGES = {"界面美化", "聊天增强", "播放增强", "聊天隐私", "重要会话提醒", "聊天记录导出", "关于 ZilinVchat", "消息时间自定义"};
     private static final String[] DESCRIPTIONS = {"我的页面、悬浮导航、聊天列表", "图片、语音转发、全部已读、WXID", "语音与视频默认倍速", "正在输入、防止撤回", "提醒周期、振动、名单管理", "本地聊天记录、TXT 导出", "版本信息、桌面图标、支持开发"};
     private int INK, SUBTLE, ACCENT, CARD, BACKGROUND, LINE;
     private boolean night;
@@ -72,7 +72,7 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(out);
     }
     @Override public void onBackPressed() {
-        if (page != -1) showPage(-1); else super.onBackPressed();
+        if (page == 7) showPage(1); else if (page != -1) showPage(-1); else super.onBackPressed();
     }
     @Override protected void onStart() {
         super.onStart();
@@ -108,9 +108,9 @@ public final class MainActivity extends Activity {
             toolbar.setGravity(Gravity.CENTER_VERTICAL);
             toolbar.setPadding(dp(12),0,dp(16),0);
             TextView back = makeText("‹", 34, INK, Typeface.NORMAL);
-            back.setGravity(Gravity.CENTER); back.setContentDescription("返回设置首页");
+            back.setGravity(Gravity.CENTER); back.setContentDescription(page==7?"返回聊天增强":"返回设置首页");
             toolbar.addView(back,new LinearLayout.LayoutParams(dp(48),dp(52)));
-            back.setOnClickListener(v -> showPage(-1));
+            back.setOnClickListener(v -> showPage(page==7?1:-1));
             toolbar.addView(makeText(PAGES[page],20,INK,Typeface.BOLD),new LinearLayout.LayoutParams(0,-2,1));
             root.addView(toolbar,new LinearLayout.LayoutParams(-1,dp(56)));
         }
@@ -128,9 +128,10 @@ public final class MainActivity extends Activity {
             case 4: PriorityChatPanel.append(this,base,prefs); break;
             case 5: exportSettings(); break;
             case 6: about(); break;
+            case 7: timestampSettings(); break;
             default: home(); break;
         }
-        if (page >= 0 && page <= 5 && page != 4) note(base,"修改设置后重启微信生效。");
+        if ((page >= 0 && page <= 5 && page != 4) || page==7) note(base,"修改设置后重启微信生效。");
         if (page != 6) addConnection();
         setContentView(root);
         root.requestApplyInsets();
@@ -245,10 +246,11 @@ public final class MainActivity extends Activity {
     }
     private void chat(){
         LinearLayout messages=section("消息显示");
-        toggle(messages,"每条消息显示准确时间","头像下方显示时间，精确到秒；重启微信后生效。",ChatTimestamp.KEY,ChatTimestamp.enabled(prefs));
+        action(messages,"消息时间自定义",null,()->showPage(7));
         toggle(messages,"禁用双击拍一拍","阻止聊天头像的连续双击；重启微信后生效。",AvatarDoubleTapGuard.KEY,AvatarDoubleTapGuard.enabled(prefs));
         toggle(messages,"圆角头像","聊天列表及聊天界面头像显示为圆形；重启微信后生效。",RoundedAvatar.KEY,RoundedAvatar.enabled(prefs));
-        toggle(messages,"左滑消息实现引用","在文字、图片、语音或视频消息同一高度左滑，触发原生引用；重启微信后生效。",SwipeQuote.KEY,SwipeQuote.enabled(prefs));
+        toggle(messages,"左滑消息实现引用","在消息同一高度左滑，触发引用；重启微信后生效。",SwipeQuote.KEY,SwipeQuote.enabled(prefs));
+        toggle(messages,"右滑消息实现转发","在支持的消息同一高度右滑，打开转发选择页；重启微信后生效。",SwipeQuote.FORWARD_KEY,SwipeQuote.forwardEnabled(prefs));
         LinearLayout imageView=section("图片查看");
         toggle(imageView,"自动查看原图","打开聊天图片时自动查看原图，可能增加流量消耗；重启微信后生效。",AutoOriginalImage.KEY,AutoOriginalImage.enabled(prefs));
         LinearLayout image=section("图片发送");
@@ -274,6 +276,28 @@ public final class MainActivity extends Activity {
         reset(readTune,"恢复按钮默认外观与位置",()->{SharedPreferences.Editor appearanceReset=prefs.edit();ReadAllAppearanceSettings.write(appearanceReset,ReadAllAppearance.defaults(0));appearanceReset.putInt(ReadAllSettings.KEY_ALPHA_PERCENT,ReadAllSettings.DEFAULT_ALPHA_PERCENT).putInt(ReadAllSettings.KEY_SCALE_PERCENT,ReadAllSettings.DEFAULT_SCALE_PERCENT).putInt(ReadAllSettings.KEY_RIGHT_DP,ReadAllSettings.DEFAULT_RIGHT_DP).putInt(ReadAllSettings.KEY_BOTTOM_DP,ReadAllSettings.DEFAULT_BOTTOM_DP).apply();resetFeedback();showPage(1);});
         dependent(read,readTune,ReadAllSettings.KEY);
         toggle(tools,"查看 / 复制好友 WXID","好友资料页显示入口。",WxidSettings.KEY,WxidSettings.enabled(prefs));
+    }
+    private void timestampSettings(){
+        ChatTimestampSettings config=ChatTimestampSettings.read(prefs,false);
+        LinearLayout card=section("精确时间");
+        Switch exact=toggle(card,"显示精确时间",null,ChatTimestamp.KEY,config.exact);
+        LinearLayout options=new LinearLayout(this);options.setOrientation(LinearLayout.VERTICAL);
+        card.addView(options,new LinearLayout.LayoutParams(-1,-2));
+        timeChoice(options,"精确时间格式",new String[]{"到分 · 15:23","到秒 · 15:23:50"},config.seconds?1:0,
+                choice->prefs.edit().putBoolean(ChatTimestampSettings.SECONDS,choice==1).apply());
+        timeChoice(options,"精确时间位置",new String[]{"头像上方","头像下方"},config.top?0:1,
+                choice->prefs.edit().putBoolean(ChatTimestampSettings.TOP,choice==0).apply());
+        timeChoice(options,"精确时间显眼程度",new String[]{"低","中","高"},config.level,
+                choice->prefs.edit().putInt(ChatTimestampSettings.LEVEL,choice).apply());
+        dependent(exact,options,ChatTimestamp.KEY);
+        toggle(section("原生时间"),"显示原生时间","保留微信原生聚合时间及会话分割。",ChatTimestampSettings.NATIVE,config.nativeTime);
+        note(base,"适用于已适配的 8.0.80 构建；重启微信后生效。");
+    }
+    private void timeChoice(LinearLayout parent,String title,String[] choices,int selected,java.util.function.IntConsumer save){
+        action(parent,title,choices[selected],()->new AlertDialog.Builder(this).setTitle(title)
+                .setSingleChoiceItems(choices,selected,(dialog,which)->{
+                    save.accept(which);sync();dialog.dismiss();showPage(7);
+                }).setNegativeButton("取消",null).show());
     }
     private void playback(){LinearLayout c=section("默认播放速度");toggle(c,"语音默认2倍速","收到的语音默认2倍速。",PlaybackSpeedSettings.KEY_VOICE,PlaybackSpeedSettings.voiceEnabled(prefs));toggle(c,"视频默认2倍速","聊天视频，保留手动调速。",PlaybackSpeedSettings.KEY_VIDEO,PlaybackSpeedSettings.videoEnabled(prefs));}
     private void privacy(){

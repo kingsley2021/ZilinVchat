@@ -5,6 +5,21 @@ final class SwipeQuoteRules {
     private SwipeQuoteRules(){}
     // Video quote is enabled only on the three exact 8.0.80 build routes.
     static boolean videoEnabled(WeChatCompatibility.Adapter adapter){return adapter==WeChatCompatibility.Adapter.PLAY_8080 || adapter==WeChatCompatibility.Adapter.CN_8080 || adapter==WeChatCompatibility.Adapter.OEM_8080;}
+    // Only the three fingerprint-verified 8.0.80 adapters may use the enhanced gestures.
+    static boolean enhanced(WeChatCompatibility.Adapter a){return ChatBuildMapping.supports(a);}
+    static boolean emojiType(Object type){return Integer.valueOf(47).equals(type);}
+    static boolean emojiTarget(boolean enhanced,String cls,Object type){
+        return enhanced&&"com.tencent.mm.pluginsdk.ui.emoji.RTChattingEmojiView".equals(cls)&&emojiType(type);
+    }
+    static boolean quotedType(Object type){return Integer.valueOf(822083633).equals(type);}
+    static int captureDirection(float dx,float dy,boolean quote,boolean forward){
+        if(quote&&capture(dx,dy))return -1;
+        if(forward&&capture(-dx,dy))return 1;
+        return 0;
+    }
+    // Normalize rightward distance into the original leftward policy. The direction is fixed at capture.
+    static float normalized(float dx,int direction){return direction==1?-dx:dx;}
+    static float directionalOffset(float dx,int direction){return direction==1?-visualOffset(-dx):visualOffset(dx);}
     static boolean inBand(float y,int top,int bottom){return bottom>top&&y>=top&&y<bottom;}
     static float anchor(float value,int start,int end,boolean center){
         if(center||value<start||value>=end)return start+(end-start)/2f;

@@ -213,9 +213,11 @@ public final class ZilinModule extends XposedModule {
         if(chatTimestampInstalled || !ChatBuildMapping.supports(adapter))return;
         try {
             if(remotePreferences==null)remotePreferences=getRemotePreferences(HideSettings.REMOTE_GROUP);
-            boolean enabled=ChatTimestamp.enabled(remotePreferences);
-            Log.i(ChatTimestamp.TAG,"TIME_CONFIG enabled="+enabled+" adapter="+adapter.name());
-            if(!enabled)return;
+            ChatTimestampSettings timeSettings=ChatTimestampSettings.read(remotePreferences,false);
+            Log.i(ChatTimestamp.TAG,"TIME_CONFIG exact="+timeSettings.exact+" native="+timeSettings.nativeTime
+                    +" seconds="+timeSettings.seconds+" top="+timeSettings.top+" level="+timeSettings.level
+                    +" legacy="+timeSettings.legacy+" adapter="+adapter.name());
+            if(!timeSettings.needsHook())return;
             Class<?> rowClass=Class.forName(ChatTimestamp.ROW,false,loader);
             if(!ViewGroup.class.isAssignableFrom(rowClass))return;
             // After native bind, refresh the label; before native bind, restore the
@@ -234,7 +236,7 @@ public final class ZilinModule extends XposedModule {
                             if(row!=null)ChatTimestamp.restore(row);
                         }catch(Throwable ignored){}
                         Object result=chain.proceed();
-                        if(main && row!=null)try{ChatTimestamp.update(row);}catch(Throwable t){Log.w(ChatTimestamp.TAG,"TIME_BIND_FAILED kind="+t.getClass().getSimpleName());}
+                        if(main && row!=null)try{ChatTimestamp.update(row,timeSettings);}catch(Throwable t){Log.w(ChatTimestamp.TAG,"TIME_BIND_FAILED kind="+t.getClass().getSimpleName());}
                         return result;
                     });binds++;
                 }catch(Throwable ignored){}
@@ -246,7 +248,7 @@ public final class ZilinModule extends XposedModule {
                         boolean main=android.os.Looper.myLooper()==android.os.Looper.getMainLooper();
                         if(main)try{Object old=chain.getArg(1);if(old instanceof View && ChatTimestamp.row((View)old))ChatTimestamp.restore((View)old);}catch(Throwable ignored){}
                         Object result=chain.proceed();
-                        if(main)try{if(result instanceof View && ChatTimestamp.row((View)result))ChatTimestamp.update((View)result);}catch(Throwable t){Log.w(ChatTimestamp.TAG,"TIME_CN_BIND_FAILED kind="+t.getClass().getSimpleName());}
+                        if(main)try{if(result instanceof View && ChatTimestamp.row((View)result))ChatTimestamp.update((View)result,timeSettings);}catch(Throwable t){Log.w(ChatTimestamp.TAG,"TIME_CN_BIND_FAILED kind="+t.getClass().getSimpleName());}
                         return result;
                     });binds++;
                 }
@@ -257,11 +259,11 @@ public final class ZilinModule extends XposedModule {
             for(Class<?> c=rowClass;c!=null;c=c.getSuperclass())try{measure=c.getDeclaredMethod("onMeasure",int.class,int.class);break;}catch(NoSuchMethodException ignored){}
             if(measure==null)throw new NoSuchMethodException("onMeasure");
             hook(measure).intercept(chain->{
-                try{Object self=chain.getThisObject();if(self instanceof View && ChatTimestamp.row((View)self) && android.os.Looper.myLooper()==android.os.Looper.getMainLooper())ChatTimestamp.update((View)self);}catch(Throwable t){Log.w(ChatTimestamp.TAG,"TIME_MEASURE_FAILED kind="+t.getClass().getSimpleName());}
+                try{Object self=chain.getThisObject();if(self instanceof View && ChatTimestamp.row((View)self) && android.os.Looper.myLooper()==android.os.Looper.getMainLooper())ChatTimestamp.update((View)self,timeSettings);}catch(Throwable t){Log.w(ChatTimestamp.TAG,"TIME_MEASURE_FAILED kind="+t.getClass().getSimpleName());}
                 return chain.proceed();
             });
             chatTimestampInstalled=true;
-            Log.i(ChatTimestamp.TAG,"TIME_HOOK_OK mode=avatar_below binds="+binds+" measure="+measure.getDeclaringClass().getName());
+            Log.i(ChatTimestamp.TAG,"TIME_HOOK_OK mode="+(timeSettings.top?"avatar_above":"avatar_below")+" binds="+binds+" measure="+measure.getDeclaringClass().getName());
         }catch(Throwable t){Log.w(ChatTimestamp.TAG,"TIME_HOOK_FAILED kind="+t.getClass().getSimpleName());}
     }
 
@@ -351,9 +353,10 @@ public final class ZilinModule extends XposedModule {
         try{
             if(remotePreferences==null)remotePreferences=getRemotePreferences(HideSettings.REMOTE_GROUP);
             boolean enabled=SwipeQuote.enabled(remotePreferences);
-            Log.i(SwipeQuote.TAG,"QUOTE_CONFIG enabled="+enabled+" adapter="+adapter.name());
-            if(!enabled)return;
-            SwipeQuote.configureVideo(adapter);
+            boolean forward=SwipeQuoteRules.enhanced(adapter)&&SwipeQuote.forwardEnabled(remotePreferences);
+            Log.i(SwipeQuote.TAG,"QUOTE_CONFIG enabled="+enabled+" forward="+forward+" enhanced="+SwipeQuoteRules.enhanced(adapter)+" adapter="+adapter.name());
+            if(!enabled&&!forward)return;
+            SwipeQuote.configure(adapter,enabled,forward);
             Class<?> list=Class.forName(SwipeQuote.LIST,false,loader);
             if(!ViewGroup.class.isAssignableFrom(list))return;
             Method dispatch=null;

@@ -32,6 +32,12 @@ final class VoiceForwardMenu {
         return root != null && VoiceCompatibility.current().popupRoot().equals(root.getClass().getName());
     }
 
+    // Only the module's exact injected forward control for the currently selected voice.
+    static View verifiedSwipeForwardItem(View root,Object expected){
+        if(!matches(root)||expected==null||expected!=VoiceMessageProbe.selectedVoiceMessage())return null;
+        View v=root.findViewWithTag(ITEM_TAG);
+        return v instanceof MatchedWidthItem&&((MatchedWidthItem)v).boundMessage==expected&&v.getVisibility()==View.VISIBLE&&v.isEnabled()&&v.isClickable()&&v.hasOnClickListeners()?v:null;
+    }
     /** True if there is nothing left to insert, false if native content is not ready. */
     static boolean prepare(View root, PopupWindow popup, Object selected, String stage, boolean forward, Object saveSelected) {
         boolean a = !forward || prepareAction(root,popup,selected,stage,false);
@@ -185,6 +191,7 @@ final class VoiceForwardMenu {
     }
 
     private static void bindClick(View item,View root,PopupWindow popup,Object selected,boolean save) {
+        if(item instanceof MatchedWidthItem)((MatchedWidthItem)item).boundMessage=selected;
         item.setOnClickListener(v -> {
             try { popup.dismiss(); } catch (Throwable ignored) { }
             if (selected != VoiceMessageProbe.selectedVoiceMessage()) {
@@ -210,6 +217,7 @@ final class VoiceForwardMenu {
     private static final class MatchedWidthItem extends LinearLayout {
         private final View template;
         private final LinearLayout row;
+        private Object boundMessage;
         MatchedWidthItem(View template, LinearLayout row) {
             super(template.getContext());
             this.template = template;

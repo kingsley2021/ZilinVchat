@@ -1,6 +1,7 @@
 package io.github.zilinhero.zilinvchat;
 
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.util.Log;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
@@ -18,9 +19,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/** Exact Play/CN mappings. Draw a compact timestamp below the native avatar. */
+/** Exact mapped chat rows; independent native and avatar time display. */
 final class ChatTimestamp {
-    static final String KEY = "chat_exact_timestamp";
+    static final String KEY = ChatTimestampSettings.EXACT;
     static final String TAG = "ZilinChatTime";
     static final String ROW = "com.tencent.mm.ui.chatting.viewitems.kh";
     private static final String MSG = "com.tencent.mm.storage.f9";
@@ -28,6 +29,8 @@ final class ChatTimestamp {
 
     private static final Map<Class<?>,Map<String,Field>> fields=new HashMap<>();
     private static final WeakHashMap<View,AvatarState> states=new WeakHashMap<>();
+    private static final WeakHashMap<View,NativeState> nativeStates=new WeakHashMap<>();
+    private static int nativeHidden;
     private static int applied, missed, noAvatar, shortLayout, verified, videoApplied, videoMissed, cnVideoLayoutMissed;
     private ChatTimestamp(){}
     static boolean enabled(SharedPreferences p){return p!=null && p.getBoolean(KEY,false);}
@@ -103,7 +106,7 @@ final class ChatTimestamp {
             // corroborate it, but is not sufficient alone (holder can be mid-rebind).
             if(c.msg!=null)videoCandidate(bound,c);
         }
-        if(c.msg==null || c.conflict){if(videoMissed++<12)Log.i(TAG,"TIME_VIDEO_SKIP reason="+(c.conflict?"ambiguous":"no_verified_message")+" a="+(a==null?"none":a.getClass().getName())+" d="+(d==null?"none":d.getClass().getName()));return null;}
+        if(c.msg==null || c.conflict){if(videoMissed++<12)Log.d(TAG,"TIME_VIDEO_SKIP reason="+(c.conflict?"ambiguous":"no_verified_message")+" a="+(a==null?"none":a.getClass().getName())+" d="+(d==null?"none":d.getClass().getName()));return null;}
         return c.msg;
     }
     // Reuse the video identity resolver without installing or enabling timestamp UI.
@@ -134,8 +137,46 @@ final class ChatTimestamp {
         if(m!=null){if(c.msg!=null && c.msg!=m){c.conflict=true;return;}c.msg=m;}
         if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount() && c.remaining>0 && !c.conflict;i++)scan(g.getChildAt(i),c);}
     }
+    private static Object domesticQuoteFromView(View v){
+        if(v==null || !v.isLongClickable())return null;
+        ChatBuildMapping m=ChatBuildMapping.current();
+        if(v.getId()==m.avatar || v.getId()==m.mask || v.getId()==m.time || v.getId()==0x7f0a10b6)return null;
+        Object msg=message(v.getTag());Object id=field(msg,"field_msgId");
+        return SwipeQuoteRules.quotedType(field(msg,"field_type")) && id instanceof Long && (Long)id>0?msg:null;
+    }
+    private static boolean hasDomesticQuoteTarget(View v,Object expected,int[] budget){
+        if(v==null || budget[0]--<=0 || v.getVisibility()!=View.VISIBLE)return false;
+        if(domesticQuoteFromView(v)==expected)return true;
+        if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount() && budget[0]>0;i++)if(hasDomesticQuoteTarget(g.getChildAt(i),expected,budget))return true;}
+        return false;
+    }
+    private static Object domesticBoundQuote(Object holder){
+        Object msg=verifiedMessage(field(field(field(field(field(holder,"chatHolder"),"b"),"i"),"d"),"b"));
+        Object id=field(msg,"field_msgId");
+        return SwipeQuoteRules.quotedType(field(msg,"field_type")) && id instanceof Long && (Long)id>0?msg:null;
+    }
+    private static Object domesticOuterQuote(View row,Object holder,Object bound){
+        View content=row.findViewById(ChatBuildMapping.current().content);
+        if(content==null)return null;
+        Object found=null;
+        for(String name:new String[]{"b","clickArea"}){
+            Object x=field(holder,name);
+            if(!(x instanceof View) || !belongs((View)x,content))continue;
+            Object candidate=domesticQuoteFromView((View)x);
+            if(candidate==null)continue;
+            if((found!=null && found!=candidate) || (bound!=null && bound!=candidate))return null;
+            found=candidate;
+        }
+        if(found!=null)return found;
+        return bound!=null && hasDomesticQuoteTarget(content,bound,new int[]{100})?bound:null;
+    }
     private static Object resolve(View row){
         Object holder=row.getTag();
+        if(ChatBuildMapping.current().domestic){
+            Object bound=domesticBoundQuote(holder),outer=domesticOuterQuote(row,holder,bound);
+            if(outer!=null)return outer;
+            if(bound!=null)return null; // Known quoted row, but no corroborating current view. Never read its embedded reference.
+        }
         if(holder!=null && ChatBuildMapping.current().videoHolder.equals(holder.getClass().getName()))return videoMessage(row);
         Object bubble=field(holder,"b");
         if(bubble instanceof View && (!ChatBuildMapping.current().domestic || belongs((View)bubble,row)) && ((View)bubble).getId()==ChatBuildMapping.current().bubble){Object m=fromView(bubble);if(m!=null)return m;}
@@ -143,6 +184,11 @@ final class ChatTimestamp {
         Object m=ChatBuildMapping.current().domestic && clickArea instanceof View && !belongs((View)clickArea,row)?null:fromView(clickArea);if(m!=null)return m;
         Candidate c=new Candidate();scan(row.findViewById(ChatBuildMapping.current().content),c);
         return c.conflict?null:c.msg;
+    }
+    // Read-only reuse of the current-row message resolver, independent of time UI settings.
+    static Object verifiedRowMessageForSwipe(View row){return row(row)?resolve(row):null;}
+    static boolean unresolvedDomesticQuote(View row){
+        return ChatBuildMapping.current().domestic && row(row) && domesticBoundQuote(row.getTag())!=null;
     }
     private static TextView label(View row){
         // h0.timeTV is confirmed by the probe, including when the native view is GONE.
@@ -175,15 +221,17 @@ final class ChatTimestamp {
         return avatar;
     }
     private static final class AvatarLabel extends Drawable {
-        final WeakReference<View> row,avatar;
+        final WeakReference<View> row,avatar,body;
+        final WeakReference<TextView> nativeLabel;
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Rect rect=new Rect();
+        final Rect rect=new Rect(),area=new Rect();
         String[] lines=new String[0];
         int gap,lineHeight,color;
-        AvatarLabel(View r,View a){row=new WeakReference<>(r);avatar=new WeakReference<>(a);paint.setTextAlign(Paint.Align.CENTER);}
-        void update(String value,int tint){
+        boolean top;
+        AvatarLabel(View r,View a,View b,TextView t){row=new WeakReference<>(r);avatar=new WeakReference<>(a);body=new WeakReference<>(b);nativeLabel=new WeakReference<>(t);paint.setTextAlign(Paint.Align.CENTER);}
+        void update(String value,int tint,boolean above){
             View r=row.get();if(r==null)return;
-            lines=ChatTimestampFormat.avatarLines(value);
+            lines=ChatTimestampFormat.avatarLines(value);top=above;
             color=tint;paint.setColor(color);
             paint.setTextSize(9f*r.getResources().getDisplayMetrics().scaledDensity);
             paint.setTextScaleX(1f);
@@ -197,9 +245,9 @@ final class ChatTimestamp {
             if(!(r instanceof ViewGroup) || a==null || !belongs(a,r) || !a.isShown() || a.getWidth()<=0 || a.getHeight()<=0)return;
             rect.set(0,0,a.getWidth(),a.getHeight());
             ((ViewGroup)r).offsetDescendantRectToMyCoords(a,rect);
-            if(rect.bottom+space()>r.getHeight() || rect.left<0 || rect.right>r.getWidth())return;
+            if(!fits(r,rect) || rect.left<0 || rect.right>r.getWidth())return;
             paint.setColor(color);paint.setTextScaleX(1f);
-            float y=rect.bottom+gap-paint.getFontMetrics().ascent;
+            float y=(top?rect.top-space():rect.bottom+gap)-paint.getFontMetrics().ascent;
             float width=Math.max(1,rect.width()-dp(r,2));
             for(String line:lines){
                 paint.setTextScaleX(1f);
@@ -209,33 +257,73 @@ final class ChatTimestamp {
             }
             paint.setTextScaleX(1f);
         }
+        boolean fits(View r,Rect avatarRect){
+            if(!top)return avatarRect.bottom+space()<=r.getHeight();
+            View b=body.get();
+            if(b==null || !belongs(b,r))return false;
+            area.set(0,0,b.getWidth(),b.getHeight());
+            ((ViewGroup)r).offsetDescendantRectToMyCoords(b,area);
+            // Never paint into the preceding row or a visible native time header.
+            int y=avatarRect.top-space();
+            if(y<Math.max(0,area.top) || avatarRect.top>r.getHeight())return false;
+            TextView t=nativeLabel.get();
+            if(t!=null && t.isShown() && t.getWidth()>0 && t.getHeight()>0 && belongs(t,r)){
+                area.set(0,0,t.getWidth(),t.getHeight());
+                ((ViewGroup)r).offsetDescendantRectToMyCoords(t,area);
+                if(Rect.intersects(area,new Rect(avatarRect.left,y,avatarRect.right,avatarRect.top)))return false;
+            }
+            return true;
+        }
         @Override public void setAlpha(int alpha){paint.setAlpha(alpha);invalidateSelf();}
         @Override public void setColorFilter(ColorFilter filter){paint.setColorFilter(filter);invalidateSelf();}
         @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+    }
+    /** Only restore visibility that this module actually changed. */
+    private static final class NativeState {
+        final WeakReference<TextView> label;
+        final int original;
+        NativeState(TextView t){label=new WeakReference<>(t);original=t.getVisibility();}
+        void restore(){TextView t=label.get();if(t!=null && t.getVisibility()==View.GONE)t.setVisibility(original);}
+    }
+    private static void restoreNative(View row){NativeState n=nativeStates.remove(row);if(n!=null)n.restore();}
+    private static void hideNative(View row,TextView t){
+        NativeState n=nativeStates.get(row);
+        if(n!=null && n.label.get()!=t){restoreNative(row);n=null;}
+        if(t.getVisibility()!=View.GONE){
+            // If native code refreshed the row, capture its new visibility.
+            nativeStates.put(row,new NativeState(t));t.setVisibility(View.GONE);
+            if(nativeHidden++<20)Log.d(TAG,"TIME_NATIVE_HIDDEN");
+        }
     }
     private static final class AvatarState {
         final WeakReference<TextView> nativeLabel;
         final WeakReference<View> content;
         final AvatarLabel overlay;
-        final int originalMin,originalRowMin;
-        int appliedMin,appliedRowMin,nativeVisibility;
-        boolean hidden,layoutVerified;
+        final int originalMin,originalRowMin,originalTop;
+        int appliedMin,appliedRowMin,appliedTop;
+        boolean layoutVerified;
         String value;
         AvatarState(View row,View body,View avatar,TextView nativeTime){
             nativeLabel=new WeakReference<>(nativeTime);content=new WeakReference<>(body);
-            overlay=new AvatarLabel(row,avatar);originalMin=body.getMinimumHeight();appliedMin=originalMin;
+            overlay=new AvatarLabel(row,avatar,body,nativeTime);originalMin=body.getMinimumHeight();appliedMin=originalMin;
             originalRowMin=row.getMinimumHeight();appliedRowMin=originalRowMin;
-            nativeVisibility=nativeTime.getVisibility();
+            originalTop=body.getPaddingTop();appliedTop=originalTop;
         }
-        void hideNative(){TextView t=nativeLabel.get();if(t!=null && t.getVisibility()!=View.GONE){nativeVisibility=t.getVisibility();hidden=true;t.setVisibility(View.GONE);}}
+        private void topPadding(View body,int top){
+            if(body.getPaddingTop()==top)return;
+            if(body.isPaddingRelative())body.setPaddingRelative(body.getPaddingStart(),top,body.getPaddingEnd(),body.getPaddingBottom());
+            else body.setPadding(body.getPaddingLeft(),top,body.getPaddingRight(),body.getPaddingBottom());
+        }
         void reserve(View body,View a){
             View box=mask(a,body);
             ViewGroup.LayoutParams lp=box.getLayoutParams();
             int h=lp!=null && lp.height>0?lp.height:box.getMeasuredHeight();
             if(h<=0)h=dp(body,42);
             int margins=lp instanceof ViewGroup.MarginLayoutParams?Math.max(0,((ViewGroup.MarginLayoutParams)lp).topMargin)+Math.max(0,((ViewGroup.MarginLayoutParams)lp).bottomMargin):0;
-            int needed=Math.max(originalMin,body.getPaddingTop()+h+margins+overlay.space()+body.getPaddingBottom());
-            // Only a minimum: tall bubbles keep their native height.
+            // Shift the whole content (avatar, nickname and bubble) together, rather
+            // than reparenting the native avatar or changing its hit target.
+            if(overlay.top){appliedTop=originalTop+overlay.space();topPadding(body,appliedTop);}
+            int needed=Math.max(originalMin,originalTop+h+margins+overlay.space()+body.getPaddingBottom());
             if(body.getMinimumHeight()!=needed)body.setMinimumHeight(needed);
             appliedMin=needed;
         }
@@ -243,46 +331,69 @@ final class ChatTimestamp {
             overlay.setBounds(0,0,row.getWidth(),row.getHeight());overlay.invalidateSelf();
             View a=overlay.avatar.get();if(a==null || !belongs(a,row) || a.getHeight()<=0)return;
             Rect rect=new Rect(0,0,a.getWidth(),a.getHeight());((ViewGroup)row).offsetDescendantRectToMyCoords(a,rect);
-            int needed=rect.bottom+overlay.space()+dp(row,2);
-            if(needed>row.getHeight()){
-                // Fallback for native rows whose content container ignores minimum height.
-                int next=Math.max(originalRowMin,needed);
-                if(row.getMinimumHeight()<next){row.setMinimumHeight(next);appliedRowMin=next;}
-                else if(shortLayout++<12)Log.i(TAG,"TIME_LAYOUT_SHORT mode=avatar_below rowHeight="+row.getHeight()+" needed="+needed);
-            }else if(!layoutVerified){layoutVerified=true;if(verified++<35)Log.i(TAG,"TIME_LAYOUT_OK mode=avatar_below side="+(rect.centerX()<row.getWidth()/2?"left":"right")+" lines="+overlay.lines.length);}
+            if(!overlay.top){
+                int needed=rect.bottom+overlay.space()+dp(row,2);
+                if(needed>row.getHeight()){
+                    int next=Math.max(originalRowMin,needed);
+                    if(row.getMinimumHeight()<next){row.setMinimumHeight(next);appliedRowMin=next;}
+                    else if(shortLayout++<12)Log.i(TAG,"TIME_LAYOUT_SHORT mode=avatar_below rowHeight="+row.getHeight()+" needed="+needed);
+                    return;
+                }
+            }else if(!overlay.fits(row,rect)){
+                if(shortLayout++<12)Log.i(TAG,"TIME_LAYOUT_SHORT mode=avatar_above avatarTop="+rect.top+" space="+overlay.space());
+                return;
+            }
+            if(!layoutVerified){layoutVerified=true;if(verified++<35)Log.d(TAG,"TIME_LAYOUT_OK mode="+(overlay.top?"avatar_above":"avatar_below")+" side="+(rect.centerX()<row.getWidth()/2?"left":"right")+" lines="+overlay.lines.length);}
         }
         void restore(View row){
             row.removeOnLayoutChangeListener(LAYOUT);row.getOverlay().remove(overlay);
-            TextView t=nativeLabel.get();if(hidden && t!=null && t.getVisibility()==View.GONE)t.setVisibility(nativeVisibility);
-            View body=content.get();if(body!=null && body.getMinimumHeight()==appliedMin && appliedMin!=originalMin)body.setMinimumHeight(originalMin);
+            View body=content.get();
+            if(body!=null){
+                if(body.getPaddingTop()==appliedTop && appliedTop!=originalTop)topPadding(body,originalTop);
+                if(body.getMinimumHeight()==appliedMin && appliedMin!=originalMin)body.setMinimumHeight(originalMin);
+            }
             if(row.getMinimumHeight()==appliedRowMin && appliedRowMin!=originalRowMin)row.setMinimumHeight(originalRowMin);
         }
     }
     private static final View.OnLayoutChangeListener LAYOUT=(v,l,t,r,b,ol,ot,or,ob)->{
         AvatarState s=states.get(v);if(s!=null)try{s.layout(v);}catch(Throwable e){restore(v);Log.w(TAG,"TIME_LAYOUT_FAILED kind="+e.getClass().getSimpleName());}
     };
-    static void restore(View row){AvatarState s=states.remove(row);if(s!=null)s.restore(row);}
-    static void update(View row){
+    private static void restoreAvatar(View row){AvatarState s=states.remove(row);if(s!=null)s.restore(row);}
+    static void restore(View row){try{restoreAvatar(row);}finally{restoreNative(row);}}
+    static void update(View row,ChatTimestampSettings config){
         if(!row(row))return;
-        TextView t=label(row);View body=row.findViewById(ChatBuildMapping.current().content);
+        try{apply(row,config);}catch(Throwable e){restore(row);Log.w(TAG,"TIME_UPDATE_FAILED kind="+e.getClass().getSimpleName());}
+    }
+    private static void apply(View row,ChatTimestampSettings config){
+        TextView t=label(row);
+        if(t==null){restore(row);return;}
+        // Original timestamp is independent of the message resolver on supported builds.
+        // Only the exact verified native time label may be hidden.
+        if(config.nativeTime)restoreNative(row);
+        else if(!config.legacy)hideNative(row,t);
+        if(!config.exact){restoreAvatar(row);return;}
+        View body=row.findViewById(ChatBuildMapping.current().content);
         Object msg=resolve(row);
-        if(msg==null){restore(row);if(missed++<12)Log.i(TAG,"TIME_SKIP reason=no_verified_message");return;}
+        if(msg==null){restoreAvatar(row);if(config.legacy)restoreNative(row);if(missed++<12)Log.d(TAG,"TIME_SKIP reason=no_verified_message");return;}
         View a=body==null?null:avatar(row,body);
-        if(t==null || body==null || a==null){restore(row);if(noAvatar++<12)Log.i(TAG,"TIME_SKIP reason=no_verified_avatar_or_label");
-            if(ChatBuildMapping.current().domestic && videoType(msg) && cnVideoLayoutMissed++<12)Log.i(TAG,"TIME_VIDEO_SKIP reason=layout label="+(t!=null)+" body="+(body!=null)+" avatar="+(a!=null));
+        if(body==null || a==null){restoreAvatar(row);if(config.legacy)restoreNative(row);if(noAvatar++<12)Log.d(TAG,"TIME_SKIP reason=no_verified_avatar_or_label");
+            if(ChatBuildMapping.current().domestic && videoType(msg) && cnVideoLayoutMissed++<12)Log.d(TAG,"TIME_VIDEO_SKIP reason=layout label=true body="+(body!=null)+" avatar="+(a!=null));
             return;}
-        long millis=(Long)field(msg,"field_createTime");String value=format(millis,System.currentTimeMillis());
+        long millis=(Long)field(msg,"field_createTime");
+        String value=ChatTimestampFormat.format(millis,System.currentTimeMillis(),config.seconds);
         AvatarState s=states.get(row);
-        if(s!=null && (s.overlay.avatar.get()!=a || s.content.get()!=body || s.nativeLabel.get()!=t)){restore(row);s=null;}
+        if(s!=null && (s.overlay.avatar.get()!=a || s.content.get()!=body || s.nativeLabel.get()!=t)){restoreAvatar(row);s=null;}
         boolean fresh=s==null;
         if(fresh){s=new AvatarState(row,body,a,t);states.put(row,s);row.getOverlay().add(s.overlay);row.addOnLayoutChangeListener(LAYOUT);}
-        boolean changed=fresh || !value.equals(s.value) || s.overlay.color!=t.getCurrentTextColor();
-        if(changed){s.value=value;s.overlay.update(value,t.getCurrentTextColor());s.layoutVerified=false;}
-        s.reserve(body,a);s.hideNative();
-        // Set initial bounds for already laid-out recycled rows. The listener uses actual post-layout coordinates.
+        boolean night=(row.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
+        int tint=config.tint(night,t.getCurrentTextColor());
+        boolean changed=fresh || !value.equals(s.value) || s.overlay.color!=tint || s.overlay.top!=config.top;
+        if(changed){s.value=value;s.overlay.update(value,tint,config.top);s.layoutVerified=false;}
+        s.reserve(body,a);
+        if(config.legacy)hideNative(row,t);
         s.overlay.setBounds(0,0,row.getWidth(),row.getHeight());
-        if(changed && applied++<35)Log.i(TAG,"TIME_APPLIED type="+field(msg,"field_type")+" direction="+field(msg,"field_isSend")+" mode=avatar_below lines="+s.overlay.lines.length);
-        if(changed && videoType(msg) && videoApplied++<20)Log.i(TAG,"TIME_VIDEO_APPLIED type="+field(msg,"field_type")+" direction="+field(msg,"field_isSend"));
+        if(changed && applied++<35)Log.d(TAG,"TIME_APPLIED type="+field(msg,"field_type")+" direction="+field(msg,"field_isSend")+" mode="+(config.top?"avatar_above":"avatar_below")+" lines="+s.overlay.lines.length);
+        if(changed && videoType(msg) && videoApplied++<20)Log.d(TAG,"TIME_VIDEO_APPLIED type="+field(msg,"field_type")+" direction="+field(msg,"field_isSend"));
     }
     static String format(long millis,long now){return ChatTimestampFormat.format(millis,now);}
     /** D0 bind argument may be a native ViewHolder. Never search outside its fields. */

@@ -1,3 +1,7 @@
+# v4.3.0 Final (144) 回归
+
+141 表情专项、142 收尾抽测、143 统计专项 6/6 均经开发者确认通过；144 仅更新版本及发布文档。正式签名 APK 仍待本地构建与安装确认。详见 [发布清单](../PUBLIC_RELEASE_CHECKLIST.md)。下列为历史检查。
+
 # v4.1.0 正式版回归
 
 Phase 4 专项 20/20 已由开发者确认通过。正式 APK 签名、安装及四构建回归抽测见 [PUBLIC_RELEASE_CHECKLIST](../PUBLIC_RELEASE_CHECKLIST.md)。

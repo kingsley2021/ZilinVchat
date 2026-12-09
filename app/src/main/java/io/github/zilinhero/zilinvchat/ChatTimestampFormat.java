@@ -8,9 +8,13 @@ final class ChatTimestampFormat {
     private ChatTimestampFormat(){}
     static String[] avatarLines(String formatted){return formatted.split(" ",2);}
     static String format(long time,long now){
+        return format(time,now,true);
+    }
+    static String format(long time,long now,boolean seconds){
         Calendar a=Calendar.getInstance(),b=Calendar.getInstance();a.setTimeInMillis(time);b.setTimeInMillis(now);
         boolean year=a.get(Calendar.YEAR)==b.get(Calendar.YEAR);
-        String pattern=year && a.get(Calendar.DAY_OF_YEAR)==b.get(Calendar.DAY_OF_YEAR)?"HH:mm:ss":year?"MM-dd HH:mm:ss":"yyyy-MM-dd HH:mm:ss";
+        String clock=seconds?"HH:mm:ss":"HH:mm";
+        String pattern=year && a.get(Calendar.DAY_OF_YEAR)==b.get(Calendar.DAY_OF_YEAR)?clock:year?"MM-dd "+clock:"yyyy-MM-dd "+clock;
         return new SimpleDateFormat(pattern,Locale.ROOT).format(new Date(time));
     }
 }

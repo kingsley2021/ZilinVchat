@@ -91,10 +91,11 @@ public final class ModuleApp extends Application implements XposedServiceHelper.
             // Remove the obsolete remote key so the framework holds only four settings.
             for (int i=0;i<ChatListCustomization.KEYS.length;i++) editor.putBoolean(ChatListCustomization.KEYS[i],ChatListCustomization.enabled(local,i));
             editor.putBoolean(DeviceLoginSettings.KEY,DeviceLoginSettings.enabled(local));
-            editor.putBoolean(ChatTimestamp.KEY,ChatTimestamp.enabled(local));
+            ChatTimestampSettings.mirror(local,editor);
             editor.putBoolean(AvatarDoubleTapGuard.KEY,AvatarDoubleTapGuard.enabled(local));
             editor.putBoolean(RoundedAvatar.KEY,RoundedAvatar.enabled(local));
             editor.putBoolean(SwipeQuote.KEY,SwipeQuote.enabled(local));
+            editor.putBoolean(SwipeQuote.FORWARD_KEY,SwipeQuote.forwardEnabled(local));
             editor.putBoolean(AutoOriginalImage.KEY,AutoOriginalImage.enabled(local));
             editor.putBoolean(VoiceSave.KEY,VoiceSave.enabled(local));
             editor.putBoolean(FavoriteVoiceProbe.KEY,FavoriteVoiceProbe.enabled(local));

@@ -38,11 +38,31 @@ public final class UsageStatsPolicySelfTest {
         check(d.successes==1 && d.attempts==2 && d.delay(now)==5000, "recovery continues toward target");
         d = d.admit(now+5000).complete(now+5000,build,false);
         check(d.successes==1 && d.attempts==3, "mixed failure does not reset progress");
-        d = d.admit(now+65000).complete(now+65000,build,true);
-        d = d.admit(now+70000).complete(now+70000,build,true);
+        check(reload(d).delay(now+5000)==120000, "second cumulative failure waits 2min even after an ACK");
+        d = d.admit(now+125000).complete(now+125000,build,true);
+        d = d.admit(now+130000).complete(now+130000,build,true);
         check(d.successes==3 && d.attempts==5 && !d.due(build), "mixed success reaches target");
         d = UsageStatsPolicy.Daily.empty();
-        for(int i=0;i<12;i++) d=reload(d).admit(start+i*60000).complete(start+i*60000,build,false);
+        int[] expectedMinutes = {1,2,5,10,20,30,60,90,120,180,240,240};
+        long attemptAt = start;
+        for (int i=0;i<12;i++) {
+            long interval = expectedMinutes[i]*60_000L;
+            check(reload(d).delay(attemptAt)==0, "attempt " + (i+1) + " eligible at deadline");
+            d = reload(d).admit(attemptAt);
+            check(reload(d).delay(attemptAt)==interval, "attempt " + (i+1) + " crash-safe reservation");
+            d = reload(d).complete(attemptAt,build,false);
+            check(reload(d).delay(attemptAt)==interval, "failure " + (i+1) + " tier " + expectedMinutes[i] + "min");
+            check(reload(d).delay(attemptAt+interval-1)==1, "failure " + (i+1) + " no early retry");
+            if (i<11) attemptAt += interval;
+        }
+        check(attemptAt-start==758*60_000L, "12th attempt at 12h38m without network latency");
+        UsageStatsPolicy.Daily old = new UsageStatsPolicy.Daily(5,0,start,start+60000,build);
+        check(old.delay(start)==60000, "upgrade retains existing persisted deadline and counters");
+        old = old.admit(start+60000).complete(start+61000,build,false);
+        check(old.delay(start+61000)==30*60_000L, "upgrade next failure uses new tier");
+        UsageStatsPolicy.Daily late = UsageStatsPolicy.Daily.empty().admit(start).complete(start+1000,build,false);
+        check(late.delay(start+1000)==60000, "failed network latency excluded from retry interval");
+        check(UsageStatsPolicy.activeRetryMs(0)==60000 && UsageStatsPolicy.activeRetryMs(100)==240*60_000L, "tier bounds");
         check(d.attempts==12 && d.successes==0 && !reload(d).due(build) && !d.due(newBuild), "12 attempts cap survives restart and upgrade");
         try { d.admit(start+900000); throw new AssertionError("cap must reject"); } catch(IllegalStateException expected) {}
         check(UsageStatsPolicy.Daily.empty().due(build), "next day's independent budget");

@@ -1,3 +1,49 @@
+## 4.3.0 (144)
+
+- Final source based on developer-accepted RC2 (143), with all six statistics smoke checks accepted on 2026-12-09. Only version identifiers and release documentation changed; no runtime feature, compatibility gate, statistics policy, permission or dependency changes.
+- Custom message timestamps (native grouping independently configurable; minute/second precision, above/below avatar, three visibility levels); fix quoting messages containing references; add independent right-swipe forwarding; support type 47 stickers for both swipe actions on the three exact 8.0.80 builds.
+- Active statistics progressive retry backoff: 1/2/5/10/20/30/60/90/120/180/240 minutes; daily budget, success target, payload and server protocol unchanged.
+- Developer-confirmed Play 3202 regression 28/28, CN and OEM 20/20 each, sticker checks 12/12, RC1 smoke checks and RC2 6/6. No separate Play 3183 regression or per-build sticker logs claimed. Legacy gates unchanged.
+- Signed Final APK not built here. Public distribution consent/visible control and third-party binary notice checks remain open; see PUBLIC_RELEASE_CHECKLIST.md.
+
+## 4.3.0-rc2 (143)
+
+- RC1 smoke test confirmed by developer. Active statistics failures now use cumulative same-day unsuccessful admissions to choose 1/2/5/10/20/30/60/90/120/180/240 minute retry intervals. Reserve the same tier before networking and persist the completion deadline after a failure. Existing deadlines and counters remain readable; no new keys or payload fields.
+- Preserve registration throttle, success cadence, daily target and cap, deduplication, scheduling, consent settings, and all WeChat feature code. A large backwards clock adjustment retains the previous deadline escape behavior. Android build and network fault device test pending. Public distribution consent blocker remains unchanged.
+
+## 4.3.0-rc1 (142)
+
+- Developer confirmed Phase 6 sticker gestures 12/12; freeze 141. No new feature or compatibility changes.
+- Lower routine timestamp and swipe-process traces to DEBUG, retain native action results, startup diagnostics and error reporting. No change to identity, timing, menu or gesture rules.
+- Align README, compatibility notes and release checklist. Play 3183 remains on its existing gate; no independent new regression claimed. Statistics behavior unchanged; the hidden opt-out remains a public distribution blocker.
+- Android build and RC1 smoke test pending; no signed APK generated.
+
+## 4.3.0-emoji-phase6 (141)
+
+- Developer accepted CN and OEM Phase 4/5 compatibility (20/20 each), reported sticker swipes not triggering.
+- Add type 47 support on the three exact 8.0.80 routes, using the existing timestamp row resolver and exact RTChattingEmojiView class, stable message identity and a unique visible target. Both gestures reuse existing native menu verification; absent native actions are not synthesized.
+- No changes to timestamp display, settings, gesture thresholds, or legacy gates. Java syntax parse and swipe/mapping JVM self-tests passed; Android build and sticker device tests pending.
+
+## 4.3.0-compat-phase4 (140)
+
+- Developer accepted Play 3202 Phase 3 regression (28/28); no repeat Play validation requested. Domestic and OEM 3220 only for this candidate's device tests. Play 3183 retains its prior compatibility gate; no new support claimed.
+- Enable custom timestamp and enhanced swipe policy on both exact 3220 fingerprint routes using their existing shared UI mapping, domestic getView binding, and native menu validation. Preserve Play 3202 runtime behavior and other feature gates.
+- Add a domestic-only quoted-reply outer identity candidate using verified current-row holder views or a corroborated holder chain; reject unresolved or conflicting candidates rather than act on an embedded reference.
+- Java 17 syntax parse and four JVM self-tests passed. Android build and CN/OEM device verification pending. See docs/CHAT_COMPAT_PHASE4.md.
+
+## 4.3.0-swipe-phase2 (139)
+
+- Developer accepted time-phase1 on Play 3202. Keep its time settings and layout unchanged; reuse its verified row-message resolver for swipe target identification.
+- Play 3202 only: recognize quoted-reply candidate type 822083633, require the outer message's verified tag, current row, stable identity and native menu item. Do not select an embedded reference. Add independent opt-in right swipe to open native forwarding (or the existing verified voice-forward menu item if available).
+- Keep existing gesture thresholds, cancellation, latch, vibration policy and non-Play behavior; do not send or choose recipients automatically. Unknown or absent menu actions fail closed, with the ordinary menu available when native long press succeeds.
+- Java 17 syntax parse (136 files), gesture-rule and time-format JVM self-tests passed. Android compilation and actual quote/forward control discovery remain device-test gates. See docs/CHAT_SWIPE_PHASE2.md.
+
+## 4.3.0-time-phase1 (138)
+
+- First Play 3202 test candidate based on 4.2.0 (137). Replace the exact-time switch with a dedicated message-time settings page: independent original/exact time, minute/second precision, above/below avatar, three color-only visibility levels. Preserve original exact-time preference; restart required.
+- Retain native grouping when enabled, reserve body top padding for the experimental above-avatar position, retain guarded overlay and restore-on-rebind behavior. Domestic/OEM retain previous configuration behavior pending compatibility tests; other feature gates unchanged.
+- Java syntax and JVM formatting/config tests passed; Android build unavailable in the current environment and device tests pending. See docs/CHAT_TIMESTAMP_CUSTOM_PHASE1.md.
+
 ## 4.2.0 (137)
 
 - Final source based on developer-accepted RC2 (136). Update build and diagnostic version identifiers; simplify compatibility copy without changing fingerprint or feature gates.
